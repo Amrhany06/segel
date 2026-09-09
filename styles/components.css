@@ -1,0 +1,377 @@
+/* ==========================================================================
+   Segel — reusable components
+   Each block is a composable class: .btn, .eyebrow, .card, .pill, .table,
+   .stat, .step, .section--inverted. Sections compose these, never restyle
+   them from scratch.
+   ========================================================================== */
+
+/* --- Eyebrow / section label --------------------------------------------- */
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.4rem 1rem 0.4rem 0.85rem;
+  margin-bottom: 1.5rem;
+  border: 1px solid rgba(13, 110, 110, 0.28);
+  border-radius: var(--r-pill);
+  background: rgba(13, 110, 110, 0.05);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--teal);
+}
+
+.eyebrow::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--teal);
+  flex-shrink: 0;
+}
+
+.eyebrow--live::before {
+  animation: pulse 2s var(--ease) infinite;
+}
+
+.section--inverted .eyebrow {
+  border-color: rgba(63, 163, 155, 0.35);
+  background: rgba(63, 163, 155, 0.1);
+  color: var(--teal-2);
+}
+
+.section--inverted .eyebrow::before {
+  background: var(--teal-2);
+}
+
+/* --- Buttons -------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 3rem;
+  padding: 0 1.6rem;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: all var(--t-fast) var(--ease);
+}
+
+.btn:hover {
+  text-decoration: none;
+}
+
+.btn__arrow {
+  transition: transform var(--t-fast) var(--ease);
+}
+
+.btn:hover .btn__arrow {
+  transform: translateX(3px);
+}
+
+.btn--primary {
+  background: var(--grad);
+  color: var(--paper);
+  box-shadow: var(--sh-sm);
+}
+
+.btn--primary:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--sh-teal-lg);
+  filter: brightness(1.08);
+}
+
+.btn--primary:active {
+  transform: scale(0.98);
+}
+
+.btn--outline {
+  border-color: var(--rule);
+  background: transparent;
+  color: var(--ink);
+}
+
+.btn--outline:hover {
+  border-color: rgba(13, 110, 110, 0.35);
+  background: var(--card);
+  box-shadow: var(--sh-md);
+  transform: translateY(-2px);
+}
+
+.btn--outline:active {
+  transform: scale(0.98);
+}
+
+.section--inverted .btn--outline {
+  border-color: var(--inv-rule);
+  color: var(--inv-text);
+}
+
+.section--inverted .btn--outline:hover {
+  background: rgba(232, 237, 235, 0.07);
+  border-color: rgba(63, 163, 155, 0.5);
+}
+
+/* --- Cards ---------------------------------------------------------------- */
+
+.card {
+  position: relative;
+  padding: clamp(1.5rem, 2.4vw, 2rem);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--sh-sm);
+  transition: box-shadow 300ms var(--ease), transform 300ms var(--ease);
+}
+
+.card--hover:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--sh-lg);
+}
+
+.card__title {
+  margin-bottom: 0.6rem;
+}
+
+.card__body {
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+
+/* Icon plate: full gradient, never a translucent wash. */
+.card__icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-bottom: 1.25rem;
+  border-radius: var(--r-md);
+  background: var(--grad);
+  color: var(--paper);
+  box-shadow: var(--sh-teal);
+  transition: transform 300ms var(--ease);
+}
+
+.card--hover:hover .card__icon {
+  transform: scale(1.08);
+}
+
+.card__icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* 2px gradient stroke via padding on an outer wrapper. */
+.card-featured {
+  padding: 2px;
+  border-radius: calc(var(--r-lg) + 2px);
+  background: var(--grad);
+  box-shadow: var(--sh-teal);
+}
+
+.card-featured > .card {
+  height: 100%;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.section--inverted .card {
+  border-color: var(--inv-rule);
+  background: var(--inv-surface);
+}
+
+.section--inverted .card__title,
+.section--inverted h3,
+.section--inverted h4 {
+  color: var(--inv-text);
+}
+
+.section--inverted .card__body {
+  color: var(--inv-muted);
+}
+
+/* --- Pills / badges ------------------------------------------------------- */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: var(--r-sm);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.pill--mvp {
+  background: var(--teal-tint);
+  color: var(--ink);
+}
+
+.pill--stretch {
+  background: #efece4;
+  color: var(--muted);
+}
+
+.pill--ok {
+  background: var(--ok-tint);
+  color: var(--ok-ink);
+}
+
+.pill--warn {
+  background: var(--warn-tint);
+  color: var(--warn-ink);
+}
+
+.pill--alert {
+  background: var(--alert-tint);
+  color: var(--alert-ink);
+}
+
+/* --- Tables --------------------------------------------------------------- */
+
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--sh-sm);
+}
+
+.table {
+  width: 100%;
+  min-width: 44rem;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  text-align: left;
+}
+
+.table th {
+  padding: 0.95rem 1.25rem;
+  background: var(--teal-tint);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 1.05rem 1.25rem;
+  border-top: 1px solid var(--rule);
+  vertical-align: top;
+  color: var(--muted);
+}
+
+.table td:first-child {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.table tbody tr:hover td {
+  background: rgba(227, 240, 238, 0.35);
+}
+
+/* --- Stats ---------------------------------------------------------------- */
+
+.stat__value {
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 4.5vw, 3.25rem);
+  line-height: 1;
+  color: var(--inv-text);
+  letter-spacing: -0.02em;
+}
+
+.stat__label {
+  margin-top: 0.85rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--inv-muted);
+}
+
+/* --- Steps ---------------------------------------------------------------- */
+
+.step__num {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.15em;
+  color: var(--teal);
+}
+
+.step__rule {
+  height: 2px;
+  margin: 1rem 0 1.35rem;
+  border-radius: 1px;
+  background: var(--grad);
+  opacity: 0.85;
+}
+
+/* --- Inverted section ----------------------------------------------------- */
+
+.section--inverted {
+  background: var(--inv-bg);
+  color: var(--inv-muted);
+  overflow: hidden;
+}
+
+.section--inverted h1,
+.section--inverted h2 {
+  color: var(--inv-text);
+}
+
+/* Texture: felt, not seen. */
+.section--inverted::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(
+    circle,
+    var(--inv-text) 1px,
+    transparent 1px
+  );
+  background-size: 32px 32px;
+  opacity: 0.03;
+  pointer-events: none;
+}
+
+.glow {
+  position: absolute;
+  width: 34rem;
+  height: 34rem;
+  border-radius: 50%;
+  background: var(--teal-2);
+  opacity: 0.07;
+  filter: blur(150px);
+  pointer-events: none;
+}
+
+/* --- Footnote / sources --------------------------------------------------- */
+
+.footnote {
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.65;
+  }
+}

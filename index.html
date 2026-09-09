@@ -1,0 +1,897 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Segel — one patient-owned medical record</title>
+    <meta
+      name="description"
+      content="Segel turns the folder of medical papers every Egyptian family carries between doctors into one patient-owned online medical record. Built for IMPACT 2026."
+    />
+    <meta name="theme-color" content="#fbf9f4" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Calistoga&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="styles/tokens.css" />
+    <link rel="stylesheet" href="styles/base.css" />
+    <link rel="stylesheet" href="styles/components.css" />
+    <link rel="stylesheet" href="styles/sections.css" />
+
+    <!-- Reveal animations only apply when JS can undo them. -->
+    <script>
+      document.documentElement.classList.add("js");
+    </script>
+  </head>
+
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <!-- Icon sprite: defined once, referenced by <use> throughout. -->
+    <svg
+      width="0"
+      height="0"
+      style="position: absolute"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m12 2 9 5-9 5-9-5 9-5Z" /><path d="m3 12 9 5 9-5" /><path d="m3 17 9 5 9-5" />
+      </symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z" /><circle cx="12" cy="13" r="3.5" />
+      </symbol>
+      <symbol id="i-braces" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1" /><path d="M16 3h1a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2 2 2 0 0 0-2 2v5a2 2 0 0 1-2 2h-1" />
+      </symbol>
+      <symbol id="i-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3v18" /><path d="M5 7h14" /><path d="m3 14 3-7 3 7a3 3 0 0 1-6 0Z" /><path d="m15 14 3-7 3 7a3 3 0 0 1-6 0Z" />
+      </symbol>
+      <symbol id="i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" />
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /><path d="m9 12 2 2 4-4" />
+      </symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 3v18h18" /><path d="m7 14 4-4 3 3 5-6" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 9v4M12 17h.01" /><path d="M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+      </symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 12h14M13 6l6 6-6 6" />
+      </symbol>
+      <symbol id="i-nfc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 8.3a8 8 0 0 0 0 7.4M9.5 10a4 4 0 0 0 0 4M18 8.3a8 8 0 0 1 0 7.4M14.5 10a4 4 0 0 1 0 4" />
+      </symbol>
+    </svg>
+
+    <header class="site-header" id="siteHeader">
+      <div class="container site-header__inner">
+        <a class="brand" href="#top">
+          <img src="assets/segel-logo.jpg" alt="Segel Logo" class="brand__img" />
+          Segel
+        </a>
+        <nav class="nav" aria-label="Sections">
+          <a href="#problem">Problem</a>
+          <a href="#how">How it works</a>
+          <a href="#record">The record</a>
+          <a href="#model">Model</a>
+          <a href="#privacy">Privacy</a>
+        </nav>
+        <a class="btn btn--primary" href="#ask">
+          The ask
+          <svg class="btn__arrow" width="16" height="16" aria-hidden="true">
+            <use href="#i-arrow" />
+          </svg>
+        </a>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- ================= Hero ================= -->
+      <section class="hero" id="top">
+        <div class="hero__bg" aria-hidden="true"></div>
+        <div class="container hero__grid">
+          <div>
+            <span class="eyebrow eyebrow--live">Impact 2026 · healthcare track</span>
+            <h1 class="hero__title">
+              One record,<br />
+              every <span class="mark gradient-text">doctor</span>
+            </h1>
+            <p class="lede hero__lede">
+              The folder of medical papers every Egyptian family carries between
+              doctors, turned into one patient-owned online medical record —
+              built from the papers they already have.
+            </p>
+            <div class="hero__actions">
+              <a class="btn btn--primary" href="#how">
+                See how it works
+                <svg class="btn__arrow" width="16" height="16" aria-hidden="true">
+                  <use href="#i-arrow" />
+                </svg>
+              </a>
+              <a class="btn btn--outline" href="#model">Who pays</a>
+            </div>
+            <p class="hero__meta">
+              <span>Segel</span>
+              <span>GDG on Campus ECU</span>
+              <span>Cairo · Sep 2026</span>
+            </p>
+          </div>
+
+          <div class="hero__visual" aria-hidden="true">
+            <div class="hero__ring"></div>
+            <div class="record">
+              <div class="record__head">
+                <span class="record__label">Timeline · Ahmed S.</span>
+                <span class="pill pill--ok">Active</span>
+              </div>
+              <div class="record__entry">
+                <span class="record__dot"></span>
+                <span>
+                  <span class="record__name">Metformin 850mg</span><br />
+                  <span class="record__meta">Dr. Hala M. · twice daily</span>
+                </span>
+              </div>
+              <div class="record__entry">
+                <span class="record__dot record__dot--warn"></span>
+                <span>
+                  <span class="record__name">HbA1c — 7.4%</span><br />
+                  <span class="record__meta">Al Borg Lab · trending up</span>
+                </span>
+              </div>
+              <div class="record__entry">
+                <span class="record__dot"></span>
+                <span>
+                  <span class="record__name">Chest X-ray</span><br />
+                  <span class="record__meta">Dar Al Fouad · no findings</span>
+                </span>
+              </div>
+              <div class="chip chip--alert">
+                <span class="chip__dot chip__dot--alert"></span>
+                Duplicate active drug
+              </div>
+              <div class="chip chip--trend">
+                <span class="chip__dot chip__dot--warn"></span>
+                3 labs charted
+              </div>
+            </div>
+            <div class="hero__corner"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= Stats (inverted) ================= -->
+      <section class="section section--inverted">
+        <div class="glow" style="top: -12rem; right: -10rem"></div>
+        <div class="container">
+          <div class="stats">
+            <div class="reveal">
+              <p class="stat__value">314</p>
+              <p class="stat__label">
+                Egyptian hospitals of any kind running an EHR as of October 2024
+              </p>
+            </div>
+            <div class="reveal" style="--delay: 100ms">
+              <p class="stat__value">1,145</p>
+              <p class="stat__label">
+                Private hospitals nationally, outside the public record system
+              </p>
+            </div>
+            <div class="reveal" style="--delay: 200ms">
+              <p class="stat__value">21M</p>
+              <p class="stat__label">
+                Private outpatient visits in 2020, each starting from zero
+              </p>
+            </div>
+            <div class="reveal" style="--delay: 300ms">
+              <p class="stat__value">~4.5M</p>
+              <p class="stat__label">
+                UHIS files created — public facilities only, phased by governorate
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= Problem ================= -->
+      <section class="section" id="problem">
+        <div class="container">
+          <div class="section__head reveal">
+            <span class="eyebrow">The problem</span>
+            <h2>Read the bag first, then examine</h2>
+            <p>
+              Egypt has no unified patient health record. The default is a folder
+              of prescriptions, lab slips and X-ray reports carried between
+              doctors who each start from zero.
+            </p>
+          </div>
+
+          <div class="grid grid--3">
+            <article class="card card--hover reveal">
+              <div class="card__icon"><svg><use href="#i-alert" /></svg></div>
+              <h3 class="card__title">Tests get re-ordered</h3>
+              <p class="card__body">
+                A doctor with no history orders what was already done last month.
+                The patient pays twice and waits twice.
+              </p>
+            </article>
+            <article class="card card--hover reveal" style="--delay: 100ms">
+              <div class="card__icon"><svg><use href="#i-scale" /></svg></div>
+              <h3 class="card__title">Prescriptions conflict silently</h3>
+              <p class="card__body">
+                Two doctors, six weeks apart, and nobody holds both pages at
+                once. Nothing catches the overlap.
+              </p>
+            </article>
+            <article class="card card--hover reveal" style="--delay: 200ms">
+              <div class="card__icon"><svg><use href="#i-chart" /></svg></div>
+              <h3 class="card__title">The consultation shrinks</h3>
+              <p class="card__body">
+                The first minutes of a short visit go to reconstructing history
+                from paper instead of treating.
+              </p>
+            </article>
+          </div>
+
+          <p class="lede reveal" style="max-width: 46rem; margin-top: 3rem">
+            It hits hardest where it is most dangerous: the elderly, the
+            chronically ill, and cancer patients cycling between specialists.
+            Egypt has one of the highest diabetes burdens in the world, and a
+            chronic patient typically sees several doctors a year — none of whom
+            has the others' notes.
+          </p>
+        </div>
+      </section>
+
+      <!-- ================= How it works ================= -->
+      <section class="section" id="how" style="background: var(--teal-tint)">
+        <div class="container">
+          <div class="section__head reveal">
+            <span class="eyebrow">How it works</span>
+            <h2>
+              A record that
+              <span class="gradient-text">onboards itself</span> from paper
+            </h2>
+            <p>
+              Every earlier attempt required people to start entering data going
+              forward, and almost nobody does. Segel bootstraps backward.
+            </p>
+          </div>
+
+          <div class="grid grid--4">
+            <article class="card reveal">
+              <p class="step__num">Step 01</p>
+              <div class="step__rule"></div>
+              <h3 class="card__title">Capture</h3>
+              <p class="card__body">
+                Photograph existing prescriptions and labs, in any mix of Arabic
+                and English, handwritten or printed.
+              </p>
+            </article>
+            <article class="card reveal" style="--delay: 100ms">
+              <p class="step__num">Step 02</p>
+              <div class="step__rule"></div>
+              <h3 class="card__title">Structure</h3>
+              <p class="card__body">
+                Gemini classifies and extracts each document into JSON against a
+                fixed response schema.
+              </p>
+            </article>
+            <article class="card reveal" style="--delay: 200ms">
+              <p class="step__num">Step 03</p>
+              <div class="step__rule"></div>
+              <h3 class="card__title">Reconcile</h3>
+              <p class="card__body">
+                The timeline merges, conflicts and duplicate tests are flagged by
+                deterministic rules, labs are charted.
+              </p>
+            </article>
+            <article class="card reveal" style="--delay: 300ms">
+              <p class="step__num">Step 04</p>
+              <div class="step__rule"></div>
+              <h3 class="card__title">Share</h3>
+              <p class="card__body">
+                A doctor opens the record via a patient-approved link, QR code or
+                one NFC tap. No login, no install.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= The record ================= -->
+      <section class="section" id="record">
+        <div class="container">
+          <div class="section__head reveal">
+            <span class="eyebrow">The patient record</span>
+            <h2>Five linked collections</h2>
+            <p>
+              This is the actual schema, not a mockup. Every extracted field
+              links back to the photo it came from.
+            </p>
+          </div>
+
+          <div class="split">
+            <div class="grid grid--2 reveal">
+              <article class="card card--hover">
+                <h3 class="card__title">Diagnoses</h3>
+                <p class="card__body">
+                  Condition, diagnosed by, date, and status: active, resolved or
+                  chronic.
+                </p>
+              </article>
+              <article class="card card--hover">
+                <h3 class="card__title">Prescriptions</h3>
+                <p class="card__body">
+                  Drug and generic name, dose, frequency, prescriber, start date,
+                  course length, status.
+                </p>
+              </article>
+              <article class="card card--hover">
+                <h3 class="card__title">Scans &amp; tests</h3>
+                <p class="card__body">
+                  Test name, date, ordered by, result value, normal / abnormal /
+                  trending flag, original photo attached.
+                </p>
+              </article>
+              <article class="card card--hover">
+                <h3 class="card__title">Timeline</h3>
+                <p class="card__body">
+                  Every entry above merged chronologically — the default view a
+                  doctor opens.
+                </p>
+              </article>
+              <div class="card-featured" style="grid-column: 1 / -1">
+                <article class="card">
+                  <h3 class="card__title">Alerts</h3>
+                  <p class="card__body">
+                    Drug conflicts computed only across <em>Active</em>
+                    prescriptions, duplicate tests, overdue re-checks — each with
+                    a confidence level and a link to the source photo.
+                  </p>
+                </article>
+              </div>
+            </div>
+
+            <!-- A real alert, rendered exactly as the app renders it. -->
+            <aside class="card alert-demo reveal" style="--delay: 150ms">
+              <span class="pill pill--warn">Conflict · warning</span>
+              <h3 class="card__title" style="margin-top: 0.9rem">
+                Two active ACE inhibitors
+              </h3>
+              <p class="card__body">
+                Captopril from Dr. Hala M. (12 Mar) and Ramipril from Dr. Youssef
+                A. (24 Apr) are both marked Active and share a drug class.
+              </p>
+              <p class="alert-demo__footer">
+                <span class="arabic">اتأكد من الدكتور</span> — Confirm with your
+                doctor.
+              </p>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= What the AI does ================= -->
+      <section class="section" id="ai" style="background: var(--teal-tint)">
+        <div class="container">
+          <div class="section__head reveal">
+            <span class="eyebrow">What Gemini actually does</span>
+            <h2>Semantic reconciliation, not transcription</h2>
+            <p>
+              The hard part was never reading text off a page. It is matching
+              "Panadol" to "Paracetamol", recognising that two lab slips with
+              different layouts are the same test, and catching that Dr. A's
+              prescription conflicts with Dr. B's from six weeks earlier.
+            </p>
+          </div>
+
+          <div class="table-wrap reveal">
+            <table class="table">
+              <caption class="visually-hidden">
+                Gemini capabilities in Segel, what each does, and whether it ships
+                in the MVP or as a stretch goal
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Capability</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Document classification</td>
+                  <td>
+                    Sorts each photo: prescription, lab report, X-ray, discharge
+                    summary
+                  </td>
+                  <td><span class="pill pill--mvp">MVP</span></td>
+                </tr>
+                <tr>
+                  <td>Structured extraction</td>
+                  <td>
+                    Reads handwritten Arabic and printed Arabic / English into
+                    clean JSON, schema-enforced at temperature 0.1
+                  </td>
+                  <td><span class="pill pill--mvp">MVP</span></td>
+                </tr>
+                <tr>
+                  <td>Normalization</td>
+                  <td>
+                    Maps brand to generic drug names and differently worded lab
+                    tests so trends compare correctly across labs
+                  </td>
+                  <td><span class="pill pill--mvp">MVP</span></td>
+                </tr>
+                <tr>
+                  <td>Timeline assembly</td>
+                  <td>
+                    Orders every document by date into one continuous patient
+                    history
+                  </td>
+                  <td><span class="pill pill--mvp">MVP</span></td>
+                </tr>
+                <tr>
+                  <td>Conflict flags</td>
+                  <td>
+                    Deterministic rules cross-check Active prescriptions;
+                    Gemini writes only the plain-Arabic explanation
+                  </td>
+                  <td><span class="pill pill--mvp">MVP</span></td>
+                </tr>
+                <tr>
+                  <td>Trend charting</td>
+                  <td>
+                    Pulls recurring markers — HbA1c, creatinine, blood pressure —
+                    into a chart across visits
+                  </td>
+                  <td><span class="pill pill--mvp">MVP</span></td>
+                </tr>
+                <tr>
+                  <td>Plain-Arabic summary</td>
+                  <td>
+                    Explains the file in everyday Egyptian Arabic, not medical
+                    jargon
+                  </td>
+                  <td><span class="pill pill--mvp">MVP</span></td>
+                </tr>
+                <tr>
+                  <td>Voice readout</td>
+                  <td>Reads that summary aloud for lower-literacy users</td>
+                  <td><span class="pill pill--stretch">Stretch</span></td>
+                </tr>
+                <tr>
+                  <td>Ask-the-record</td>
+                  <td>
+                    A clinician asks a question answered only from verified
+                    structured fields, with a citation for every sentence
+                  </td>
+                  <td><span class="pill pill--stretch">Stretch</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="card reveal" style="margin-top: 2rem; max-width: 46rem">
+            <h3 class="card__title">What Segel does not do</h3>
+            <p class="card__body">
+              Segel never gives medical advice to patients. Every flag is a prompt
+              to confirm with a clinician, every extracted field links back to its
+              original photo, and low-confidence extractions block commit rather
+              than being silently accepted. Ask-the-record is a search over the
+              record, not a chatbot: it answers only from verified fields, cites
+              its source, replies "not in this record" when the data is absent,
+              and is available to clinicians only.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= Competitive landscape ================= -->
+      <section class="section" id="landscape">
+        <div class="container">
+          <div class="section__head reveal">
+            <span class="eyebrow">Why earlier attempts did not solve this</span>
+            <h2>Every alternative is provider-owned</h2>
+          </div>
+
+          <div class="table-wrap reveal">
+            <table class="table">
+              <caption class="visually-hidden">
+                Existing approaches to digital health records in Egypt and why
+                each leaves a gap
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Existing approach</th>
+                  <th scope="col">What it covers</th>
+                  <th scope="col">Why the gap remains</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>National record (EHA / UHIS)</td>
+                  <td>
+                    Unified files for citizens inside UHIS governorates; ~4.5M
+                    files created; rollout by phase
+                  </td>
+                  <td>
+                    Public facilities only, phased over years. The private clinics
+                    where most Cairo consultations happen are outside it. Segel is
+                    built to export into it, not compete.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Hospital EMRs</td>
+                  <td>
+                    Digital records inside a single hospital; roughly 314 Egyptian
+                    hospitals had one as of Oct 2024
+                  </td>
+                  <td>
+                    Each is a silo. The record does not follow the patient to the
+                    next hospital or clinic.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Clinic software</td>
+                  <td>
+                    Doctor-side scheduling, billing and notes, typically 500 to
+                    4,000 EGP per clinic per month
+                  </td>
+                  <td>
+                    Forward data entry by the doctor, per clinic, owned by the
+                    clinic. Adoption stalls at entry, and history from other
+                    doctors never enters the system.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Phone gallery / WhatsApp</td>
+                  <td>What families actually do today</td>
+                  <td>
+                    Unstructured images: no timeline, no trends, no conflict
+                    check, nothing a doctor can query.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p class="lede reveal" style="max-width: 46rem; margin-top: 2.5rem">
+            Every approach above depends on a provider typing data in going
+            forward, or on a provider owning the record. Segel is the first to be
+            patient-owned and seeded backward from existing paper, so it works
+            across every provider the patient already sees, from day one.
+          </p>
+        </div>
+      </section>
+
+      <!-- ================= Access & NFC ================= -->
+      <section class="section" id="access" style="background: var(--teal-tint)">
+        <div class="container split">
+          <div class="reveal">
+            <span class="eyebrow">Access &amp; the NFC card</span>
+            <h2>The card is a bookmark, not a database</h2>
+            <p class="lede" style="margin-top: 1.25rem">
+              It is written once with a single link and holds no medical data. Any
+              phone's own OS opens the link on tap — no app on the doctor's side.
+              The same page opens from a QR code or a shared link, so nothing
+              depends on one sticker in one office.
+            </p>
+            <div class="grid grid--2" style="margin-top: 2.25rem">
+              <article class="card">
+                <div class="card__icon"><svg><use href="#i-shield" /></svg></div>
+                <h3 class="card__title">A lost card exposes nothing</h3>
+                <p class="card__body">
+                  The link carries a short-lived token. On a new device the
+                  patient approves it with one tap; access expires after 24 hours
+                  and can be revoked at any time.
+                </p>
+              </article>
+              <article class="card">
+                <div class="card__icon"><svg><use href="#i-nfc" /></svg></div>
+                <h3 class="card__title">Rules-enforced, not UI-enforced</h3>
+                <p class="card__body">
+                  Firestore security rules are the access model, tested against
+                  the emulator. Doctors can add a document but never edit or
+                  delete one.
+                </p>
+              </article>
+            </div>
+          </div>
+
+          <aside class="panel reveal" style="--delay: 150ms">
+            <p class="record__label" style="margin-bottom: 1.25rem">
+              Stack — mobile-first PWA
+            </p>
+            <div class="kv">
+              <span class="kv__k">App</span>
+              <span class="kv__v">Next.js 15 · TypeScript</span>
+            </div>
+            <div class="kv">
+              <span class="kv__k">Model</span>
+              <span class="kv__v">Gemini Flash · AI Logic</span>
+            </div>
+            <div class="kv">
+              <span class="kv__k">Record</span>
+              <span class="kv__v">Firestore</span>
+            </div>
+            <div class="kv">
+              <span class="kv__k">Photos</span>
+              <span class="kv__v">Firebase Storage</span>
+            </div>
+            <div class="kv">
+              <span class="kv__k">Login</span>
+              <span class="kv__v">Phone · OTP</span>
+            </div>
+            <div class="kv">
+              <span class="kv__k">Card</span>
+              <span class="kv__v">Web NFC · NDEF</span>
+            </div>
+            <p class="footnote" style="margin-top: 1.5rem">
+              A web app so a doctor never installs anything. A Flutter wrapper for
+              the patient side is roadmap, not scope.
+            </p>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================= Business model ================= -->
+      <section class="section" id="model">
+        <div class="container">
+          <div class="section__head reveal">
+            <span class="eyebrow">Business model</span>
+            <h2>Patients never pay</h2>
+            <p>
+              A medical record is not something to paywall, and free is what makes
+              the data worth having. Revenue comes from the side of the market
+              that already spends money on time and errors.
+            </p>
+          </div>
+
+          <div class="grid grid--3">
+            <article class="card reveal is-wide">
+              <span class="pill pill--ok">Free, forever</span>
+              <h3 class="card__title" style="margin-top: 1rem">
+                Patients &amp; families
+              </h3>
+              <p class="price" style="margin-bottom: 0.75rem">
+                0 EGP <span class="price__unit">always</span>
+              </p>
+              <p class="card__body">
+                Charging for someone's own history kills adoption, and adoption is
+                the data moat.
+              </p>
+            </article>
+
+            <div class="card-featured reveal" style="--delay: 100ms">
+              <article class="card">
+                <span class="pill pill--mvp">First customer</span>
+                <h3 class="card__title" style="margin-top: 1rem">
+                  Hospital chains &amp; labs
+                </h3>
+                <p class="price" style="margin-bottom: 0.75rem">
+                  5–15k EGP
+                  <span class="price__unit">/ site / month</span>
+                </p>
+                <p class="card__body">
+                  Returning patients arrive with a complete record; the chain
+                  becomes the home of the record and sees fewer repeated tests and
+                  intake errors. Segel NFC cards ship on patient file folders.
+                </p>
+              </article>
+            </div>
+
+            <article class="card reveal" style="--delay: 200ms">
+              <h3 class="card__title">Segel for Clinics</h3>
+              <p class="price" style="margin-bottom: 0.75rem">
+                499–799 EGP <span class="price__unit">/ doctor / month</span>
+              </p>
+              <p class="card__body">
+                Ask-the-record, bulk patient view and faster intake — priced below
+                their existing clinic software because Segel adds to it rather
+                than replacing it.
+              </p>
+            </article>
+
+            <article class="card reveal" style="--delay: 300ms">
+              <h3 class="card__title">Insurers</h3>
+              <p class="price" style="margin-bottom: 0.75rem">
+                Shared savings <span class="price__unit">later stage</span>
+              </p>
+              <p class="card__body">
+                Fewer duplicate tests and missed interactions is a direct,
+                measurable cost avoided.
+              </p>
+            </article>
+
+            <article class="card reveal" style="--delay: 400ms">
+              <h3 class="card__title">Universal Health Insurance</h3>
+              <p class="price" style="margin-bottom: 0.75rem">
+                Export <span class="price__unit">not a fee</span>
+              </p>
+              <p class="card__body">
+                Segel is designed to export to the national UHIS record, not
+                compete with it.
+              </p>
+            </article>
+          </div>
+
+          <div class="split reveal" style="margin-top: 3rem">
+            <div class="card">
+              <h3 class="card__title">First-year target</h3>
+              <p class="card__body">
+                One pilot chain plus 100 paying clinics in Greater Cairo at
+                ~600 EGP each is about
+                <strong style="color: var(--ink)">60,000 EGP</strong> in monthly
+                recurring revenue — enough to fund the clinical review process.
+                The product's value compounds with every record added, which is
+                why patients stay free.
+              </p>
+            </div>
+            <div class="card" style="border-color: rgba(180, 70, 47, 0.3)">
+              <h3 class="card__title">What we will not do</h3>
+              <p class="card__body">
+                Sell or advertise against patient data. The one line that keeps
+                trust, and keeps this fundable.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= Privacy ================= -->
+      <section class="section" id="privacy" style="background: var(--teal-tint)">
+        <div class="container">
+          <div class="section__head reveal">
+            <span class="eyebrow">Data protection · PDPL</span>
+            <h2>Designed against Law 151 from day one</h2>
+            <p>
+              Health data is a sensitive category under Egypt's Personal Data
+              Protection Law No. 151 of 2020. Its Executive Regulations came into
+              force on 2 November 2025 with a compliance deadline of 1 November
+              2026.
+            </p>
+          </div>
+
+          <div class="grid grid--3">
+            <article class="card card--hover reveal">
+              <h3 class="card__title">Explicit consent</h3>
+              <p class="card__body">
+                Captured at phone-OTP sign-up, separately for processing and for
+                each share. Withdrawable in-app.
+              </p>
+            </article>
+            <article class="card card--hover reveal" style="--delay: 80ms">
+              <h3 class="card__title">Data-subject rights</h3>
+              <p class="card__body">
+                View, correct, export and erase the full record — including the
+                original photos. Deletion actually works end to end.
+              </p>
+            </article>
+            <article class="card card--hover reveal" style="--delay: 160ms">
+              <h3 class="card__title">Minimisation</h3>
+              <p class="card__body">
+                Only medical documents and the fields the timeline needs. No
+                advertising, no resale, no third-party analytics SDKs.
+              </p>
+            </article>
+            <article class="card card--hover reveal" style="--delay: 240ms">
+              <h3 class="card__title">Patient-controlled sharing</h3>
+              <p class="card__body">
+                Short-lived, revocable, patient-approved links. Every access is
+                logged and visible to the patient.
+              </p>
+            </article>
+            <article class="card card--hover reveal" style="--delay: 320ms">
+              <h3 class="card__title">Identity without the ID</h3>
+              <p class="card__body">
+                Records are keyed by a salted hash of the national ID, computed in
+                the browser. The raw number is never stored.
+              </p>
+            </article>
+            <article class="card card--hover reveal" style="--delay: 400ms">
+              <h3 class="card__title">Pilot licensing</h3>
+              <p class="card__body">
+                A PDPC permit and a named Data Protection Officer before any real
+                patient data is processed. Cross-border storage is evaluated
+                against Egyptian hosting first.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= The ask (inverted) ================= -->
+      <section class="section section--inverted" id="ask">
+        <div class="glow" style="bottom: -14rem; left: -8rem"></div>
+        <div class="container container--narrow" style="position: relative">
+          <div class="reveal">
+            <span class="eyebrow">The ask</span>
+            <h2>Three things, and a room with a real patient in it</h2>
+            <p class="lede" style="margin-top: 1.5rem; color: var(--inv-muted)">
+              Incubation support to run a 90-day pilot with one outpatient clinic
+              or pharmacy chain in Cairo starting October 2026. A clinical advisor
+              — a practicing physician — to sign off on the conflict rules before
+              any patient sees them. And a warm introduction to a partner willing
+              to validate the doctor-side workflow in a real consultation room.
+            </p>
+            <div class="hero__actions">
+              <a class="btn btn--primary" href="mailto:info@batsync.com">
+                Talk to Segel
+                <svg class="btn__arrow" width="16" height="16" aria-hidden="true">
+                  <use href="#i-arrow" />
+                </svg>
+              </a>
+              <a class="btn btn--outline" href="#how">Re-read the pipeline</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="site-footer__grid">
+          <div>
+            <a class="brand" href="#top" style="margin-bottom: 1rem">
+              <img src="assets/segel-logo.jpg" alt="Segel Logo" class="brand__img" />
+              Segel
+            </a>
+            <p class="footnote" style="max-width: 22rem">
+              A patient-owned medical record for Egypt, seeded backward from the
+              paper families already carry.
+            </p>
+          </div>
+          <div>
+            <h4 class="site-footer__title">Team Segel</h4>
+            <ul class="site-footer__list">
+              <li>Amr</li>
+              <li>Moaaz</li>
+              <li>Zeyad</li>
+              <li>Kareem</li>
+            </ul>
+          </div>
+          <div>
+            <h4 class="site-footer__title">Sections</h4>
+            <ul>
+              <li><a href="#problem">The problem</a></li>
+              <li><a href="#how">How it works</a></li>
+              <li><a href="#record">The record</a></li>
+              <li><a href="#model">Business model</a></li>
+              <li><a href="#privacy">PDPL compliance</a></li>
+            </ul>
+          </div>
+        </div>
+
+        <p class="footnote" style="max-width: 52rem">
+          <strong style="color: var(--ink)">Sources.</strong> CAPMAS hospital
+          statistics 2020–2021; IFC Egypt health sector diagnostic 2023; Alorbany
+          et al., E-JUST, 2025 (EHR adoption); Ahram Online, July 2026 (UHIS
+          digitization); PDPL Executive Regulations coverage by Kennedys Law,
+          Shand Partners and Chambers, 2025–2026; published pricing pages of
+          Egyptian clinic software vendors.
+        </p>
+
+        <div class="site-footer__base">
+          <p class="footnote">
+            IMPACT 2026 · GDG on Campus ECU · Healthcare track
+          </p>
+          <p class="footnote">
+            Segel never gives medical advice.
+            <span class="arabic">اتأكد من الدكتور</span>
+          </p>
+        </div>
+      </div>
+    </footer>
+
+    <script src="scripts/main.js" defer></script>
+  </body>
+</html>

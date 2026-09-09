@@ -1,0 +1,18 @@
+{
+  "name": "Segel — سجل",
+  "short_name": "Segel",
+  "description": "Your patient-owned medical record",
+  "start_url": "/timeline",
+  "display": "standalone",
+  "background_color": "#fbf9f4",
+  "theme_color": "#0d6e6e",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

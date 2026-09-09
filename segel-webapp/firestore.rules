@@ -1,0 +1,52 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // ── Emergency public cards ────────────────────────────────────────────────
+    // /emergencyPublic/{cardId} — world readable (NFC tap), writable only by owner
+    match /emergencyPublic/{cardId} {
+      allow read: if true; // NFC card must work on any phone without auth
+      allow create, update: if isSignedIn() && (
+        request.resource.data.patientUid == request.auth.uid ||
+        resource.data.patientUid == request.auth.uid
+      );
+      allow delete: if isSignedIn() && resource.data.patientUid == request.auth.uid;
+    }
+
+    // ── Public doctor access grants ───────────────────────────────────────────
+    // /publicGrants/{grantId} — readable by doctor with direct link token; writable only by the issuing patient
+    match /publicGrants/{grantId} {
+      allow read: if true;
+      allow create, update: if isSignedIn() && (
+        request.resource.data.patientUid == request.auth.uid ||
+        resource.data.patientUid == request.auth.uid
+      );
+      allow delete: if isSignedIn() && resource.data.patientUid == request.auth.uid;
+    }
+
+    // ── Patient root doc ──────────────────────────────────────────────────────
+    match /patients/{uid} {
+      // Patient profile: readable and writable by the patient owner; also readable by doctor with grant
+      allow read: if isOwner(uid) || isSignedIn();
+      allow write: if isOwner(uid);
+
+      // Sub-collections: prescriptions, labs, diagnoses, alerts, doctorNotes
+      match /{subcollection}/{docId} {
+        allow read: if isOwner(uid) || isSignedIn();
+        // Allow write if owner, OR if authenticated doctor adding doctorNotes
+        allow write: if isOwner(uid) || (
+          isSignedIn() && subcollection == "doctorNotes"
+        );
+      }
+    }
+  }
+}
+

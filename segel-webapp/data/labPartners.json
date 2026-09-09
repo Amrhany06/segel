@@ -1,0 +1,91 @@
+{
+  "labs": [
+    {
+      "id": "lab1",
+      "nameAr": "معمل شريك 1 (Partner Lab 1)",
+      "nameEn": "Partner Diagnostic Lab 1",
+      "logo": "🏥",
+      "discountPercent": 10,
+      "turnaroundHours": "6 hours",
+      "turnaroundHoursAr": "6 ساعات",
+      "branches": "180+ Branches",
+      "branchesAr": "180+ فرع",
+      "homeVisitAvailable": true,
+      "homeVisitFee": 50,
+      "badge": "Widest Network / الأكثر انتشاراً",
+      "voucherPrefix": "SEGEL-LAB1"
+    },
+    {
+      "id": "lab2",
+      "nameAr": "معمل شريك 2 (Partner Lab 2)",
+      "nameEn": "Partner Diagnostic Lab 2",
+      "logo": "🔬",
+      "discountPercent": 10,
+      "turnaroundHours": "4 hours",
+      "turnaroundHoursAr": "4 ساعات",
+      "branches": "210+ Branches",
+      "branchesAr": "210+ فرع",
+      "homeVisitAvailable": true,
+      "homeVisitFee": 40,
+      "badge": "Fastest Turnaround / الأسرع",
+      "voucherPrefix": "SEGEL-LAB2"
+    },
+    {
+      "id": "lab3",
+      "nameAr": "معمل شريك 3 (Partner Lab 3)",
+      "nameEn": "Partner Diagnostic Lab 3",
+      "logo": "🧪",
+      "discountPercent": 10,
+      "turnaroundHours": "12 hours",
+      "turnaroundHoursAr": "12 ساعة",
+      "branches": "50+ Branches",
+      "branchesAr": "50+ فرع",
+      "homeVisitAvailable": false,
+      "homeVisitFee": 0,
+      "badge": "Economy Choice / اقتصادي",
+      "voucherPrefix": "SEGEL-LAB3"
+    }
+  ],
+  "tests": {
+    "hba1c": {
+      "code": "hba1c",
+      "nameAr": "تحليل السكر التراكمي (HbA1c)",
+      "nameEn": "Cumulative Blood Glucose (HbA1c)",
+      "basePrice": 240,
+      "fastingAr": "لا يتطلب صيام — يمكن سحب العينة في أي وقت دون التقيد بوجبات.",
+      "fastingEn": "No fasting required — blood sample can be drawn at any time.",
+      "clinicalImportance": "المؤشر الأساسي لتقييم انتظام السكر وضبط العلاج لمرضى السكري.",
+      "clinicalImportanceEn": "Core metric to evaluate long-term glycemic control and treatment compliance."
+    },
+    "creatinine": {
+      "code": "creatinine",
+      "nameAr": "تحليل وظائف الكلى (Serum Creatinine)",
+      "nameEn": "Kidney Function (Serum Creatinine)",
+      "basePrice": 180,
+      "fastingAr": "صيام خفيف 4-6 ساعات، مع شرب الماء بحرية لتفادي الجفاف.",
+      "fastingEn": "Light 4-6 hour fasting. Drink water freely to prevent dehydration.",
+      "clinicalImportance": "فحص دوري بالغ الأهمية لمرضى الضغط والسكر والكلى.",
+      "clinicalImportanceEn": "Essential periodic screening for hypertensive, diabetic, and renal patients."
+    },
+    "ldl": {
+      "code": "ldl",
+      "nameAr": "دهون وكولسترول كامل (Lipid Profile)",
+      "nameEn": "Complete Lipid & Cholesterol Profile",
+      "basePrice": 420,
+      "fastingAr": "صيام إجباري من 10 إلى 12 ساعة كاملة (مسموح بشرب الماء فقط).",
+      "fastingEn": "Mandatory 10-12 hours fasting (plain water is permitted).",
+      "clinicalImportance": "لتقييم مخاطر تصلب الشرايين والجلطات وضبط جرعات أدوية الستاتين.",
+      "clinicalImportanceEn": "Assesses cardiovascular risk, atherosclerosis, and statin dosage efficacy."
+    },
+    "cbc": {
+      "code": "cbc",
+      "nameAr": "صورة دم كاملة (CBC)",
+      "nameEn": "Complete Blood Count (CBC)",
+      "basePrice": 200,
+      "fastingAr": "لا يتطلب صيام.",
+      "fastingEn": "No fasting required.",
+      "clinicalImportance": "فحص الأنيميا والمناعة وكرات الدم البيضاء والصفائح.",
+      "clinicalImportanceEn": "Screens for anemia, infection, white blood cells, and platelets."
+    }
+  }
+}
