@@ -29,7 +29,7 @@ export default function LoginPage() {
   const { t } = useLang();
   const router = useRouter();
 
-  const [mode, setMode] = useState<AuthMode>("phone");
+  const [mode, setMode] = useState<AuthMode>("email");
 
   // Phone states
   const [phoneStep, setPhoneStep] = useState<PhoneStep>("phone");
@@ -187,21 +187,21 @@ export default function LoginPage() {
       <div className="flex bg-muted p-1 rounded-xl mb-6">
         <button
           type="button"
-          onClick={() => { setMode("phone"); setError(""); }}
-          className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium transition-all ${
-            mode === "phone" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Phone className="w-4 h-4" /> Phone (OTP)
-        </button>
-        <button
-          type="button"
           onClick={() => { setMode("email"); setError(""); }}
           className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium transition-all ${
             mode === "email" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
           }`}
         >
           <Mail className="w-4 h-4" /> Email
+        </button>
+        <button
+          type="button"
+          onClick={() => { setMode("phone"); setError(""); }}
+          className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium transition-all ${
+            mode === "phone" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Phone className="w-4 h-4" /> Phone (OTP)
         </button>
       </div>
 

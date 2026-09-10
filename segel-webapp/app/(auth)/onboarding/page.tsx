@@ -118,6 +118,7 @@ export default function OnboardingPage() {
       router.push("/timeline");
     } catch (err) {
       console.error("Failed to save patient:", err);
+      alert("Failed to save your profile. Please check your connection and try again.");
     } finally {
       setSaving(false);
     }
@@ -161,9 +162,11 @@ export default function OnboardingPage() {
           <p className="text-muted-foreground mb-6 text-sm">Used only to link your record — never stored</p>
           <form onSubmit={handleIdSubmit} className="space-y-4">
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
               value={nationalId}
-              onChange={(e) => setNationalId(e.target.value.slice(0, 14))}
+              onChange={(e) => setNationalId(e.target.value.replace(/\D/g, "").slice(0, 14))}
               placeholder="XXXXXXXXXXXXXX"
               className="w-full border border-border rounded-xl px-4 py-4 text-center text-xl tracking-widest outline-none focus:ring-2 focus:ring-ring bg-card text-foreground"
             />

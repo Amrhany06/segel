@@ -7,7 +7,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 
 // Routes that don't need authentication
-const PUBLIC_ROUTES = ["/login", "/onboarding", "/c/", "/r/"];
+const PUBLIC_ROUTES = ["/login", "/onboarding", "/c/", "/r/", "/verify/"];
 
 function isPublicPath(pathname: string) {
   return PUBLIC_ROUTES.some((p) => pathname === p || pathname.startsWith(p));
@@ -18,8 +18,16 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [checked, setChecked] = useState(() => isPublicPath(pathname));
   const userProfileCache = useRef<{ uid: string; hasProfile: boolean } | null>(null);
+  const lastPathname = useRef(pathname);
 
   useEffect(() => {
+    // Invalidate cache when route changes so we always re-check Firestore
+    // after onboarding completes and navigates to /timeline
+    if (lastPathname.current !== pathname) {
+      userProfileCache.current = null;
+      lastPathname.current = pathname;
+    }
+
     const unsubscribe = onAuthStateChanged(auth, async (user: User | null) => {
       const isPublic = isPublicPath(pathname);
 
@@ -32,7 +40,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Check cache first to avoid slow roundtrip on every route change
+      // Check cache (only valid within the same page)
       let hasProfile = false;
       if (userProfileCache.current && userProfileCache.current.uid === user.uid) {
         hasProfile = userProfileCache.current.hasProfile;
