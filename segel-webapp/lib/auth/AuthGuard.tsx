@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { onAuthStateChanged, User } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc, getDocFromCache } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 
 // Routes that don't need authentication
@@ -18,15 +18,10 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [checked, setChecked] = useState(() => isPublicPath(pathname));
   const userProfileCache = useRef<{ uid: string; hasProfile: boolean } | null>(null);
-  const lastPathname = useRef(pathname);
 
   useEffect(() => {
-    // Invalidate cache when route changes so we always re-check Firestore
-    // after onboarding completes and navigates to /timeline
-    if (lastPathname.current !== pathname) {
-      userProfileCache.current = null;
-      lastPathname.current = pathname;
-    }
+    // Always invalidate cache when effect re-runs so we get fresh data
+    userProfileCache.current = null;
 
     const unsubscribe = onAuthStateChanged(auth, async (user: User | null) => {
       const isPublic = isPublicPath(pathname);
@@ -40,19 +35,27 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Check cache (only valid within the same page)
+      // Use cache within the same auth callback cycle
       let hasProfile = false;
       if (userProfileCache.current && userProfileCache.current.uid === user.uid) {
         hasProfile = userProfileCache.current.hasProfile;
       } else {
         try {
-          const patientDoc = await getDoc(doc(db, "patients", user.uid));
-          hasProfile = patientDoc.exists();
-          userProfileCache.current = { uid: user.uid, hasProfile };
-        } catch (err) {
-          console.error("AuthGuard profile check error:", err);
-          hasProfile = true;
+          // Try local cache FIRST — catches just-written docs (e.g. after onboarding)
+          // that haven't synced to the server yet
+          const cachedDoc = await getDocFromCache(doc(db, "patients", user.uid));
+          hasProfile = cachedDoc.exists();
+        } catch {
+          // Cache miss — fetch from server
+          try {
+            const serverDoc = await getDoc(doc(db, "patients", user.uid));
+            hasProfile = serverDoc.exists();
+          } catch (err) {
+            console.error("AuthGuard profile check error:", err);
+            hasProfile = true; // fail open to avoid blocking
+          }
         }
+        userProfileCache.current = { uid: user.uid, hasProfile };
       }
 
       if (!hasProfile) {
