@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { onAuthStateChanged, User } from "firebase/auth";
-import { doc, getDoc, getDocFromCache } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 
 // Routes that don't need authentication
@@ -17,17 +17,12 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [checked, setChecked] = useState(() => isPublicPath(pathname));
-  const userProfileCache = useRef<{ uid: string; hasProfile: boolean } | null>(null);
 
   useEffect(() => {
-    // Always invalidate cache when effect re-runs so we get fresh data
-    userProfileCache.current = null;
-
     const unsubscribe = onAuthStateChanged(auth, async (user: User | null) => {
       const isPublic = isPublicPath(pathname);
 
       if (!user) {
-        userProfileCache.current = null;
         if (!isPublic) {
           router.replace("/login");
         }
@@ -35,27 +30,25 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Use cache within the same auth callback cycle
+      // Check if user JUST completed onboarding (flag set by onboarding page)
+      // This bypasses the Firestore race condition entirely
+      const justOnboarded =
+        typeof window !== "undefined" &&
+        sessionStorage.getItem("segel_onboarded") === user.uid;
+
       let hasProfile = false;
-      if (userProfileCache.current && userProfileCache.current.uid === user.uid) {
-        hasProfile = userProfileCache.current.hasProfile;
+
+      if (justOnboarded) {
+        // Trust the flag — the patient doc was just written
+        hasProfile = true;
       } else {
         try {
-          // Try local cache FIRST — catches just-written docs (e.g. after onboarding)
-          // that haven't synced to the server yet
-          const cachedDoc = await getDocFromCache(doc(db, "patients", user.uid));
-          hasProfile = cachedDoc.exists();
-        } catch {
-          // Cache miss — fetch from server
-          try {
-            const serverDoc = await getDoc(doc(db, "patients", user.uid));
-            hasProfile = serverDoc.exists();
-          } catch (err) {
-            console.error("AuthGuard profile check error:", err);
-            hasProfile = true; // fail open to avoid blocking
-          }
+          const patientDoc = await getDoc(doc(db, "patients", user.uid));
+          hasProfile = patientDoc.exists();
+        } catch (err) {
+          console.error("AuthGuard profile check error:", err);
+          hasProfile = true; // fail open
         }
-        userProfileCache.current = { uid: user.uid, hasProfile };
       }
 
       if (!hasProfile) {
@@ -63,7 +56,10 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
           router.replace("/onboarding");
         }
       } else {
-        // User has finished onboarding
+        // User has finished onboarding — clear the flag once confirmed
+        if (justOnboarded) {
+          // Keep the flag for this session so subsequent navigations don't re-check
+        }
         if (pathname === "/login" || pathname === "/onboarding") {
           router.replace("/timeline");
         }
@@ -74,7 +70,6 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, [pathname, router]);
 
-  // Show nothing until auth check completes (prevents flash of protected content)
   if (!checked) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">

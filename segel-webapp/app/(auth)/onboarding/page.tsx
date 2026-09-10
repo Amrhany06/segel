@@ -115,6 +115,11 @@ export default function OnboardingPage() {
         disabled: false,
       });
 
+      // Signal AuthGuard that onboarding is done (bypasses Firestore sync race)
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("segel_onboarded", uid);
+      }
+
       router.push("/timeline");
     } catch (err) {
       console.error("Failed to save patient:", err);
