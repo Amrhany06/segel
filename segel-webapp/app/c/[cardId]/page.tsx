@@ -70,9 +70,9 @@ export default function EmergencyCardPage({
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center px-6 text-center">
         <Heart className="w-12 h-12 text-destructive mb-4" />
-        <h2 className="text-xl font-bold text-foreground mb-2">Emergency card not published yet</h2>
+        <h2 className="text-xl font-bold text-foreground mb-2">Emergency card is off</h2>
         <p className="text-muted-foreground text-sm max-w-xs mb-4">
-          This NFC link is valid. Open Segel, go to Share, and flash the emergency card again so this profile is published.
+          Its owner has turned it off or not set it up. If this is your card, open Segel and turn it on in Settings, under Emergency Card.
         </p>
         <Link href="/login" className="text-sm text-primary font-semibold underline">
           Open Segel App

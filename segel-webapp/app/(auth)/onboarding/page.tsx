@@ -4,11 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { auth, db } from "@/lib/firebase";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, serverTimestamp, writeBatch } from "firebase/firestore";
 import { hashNationalId, last4 } from "@/lib/auth/hashId";
 import { nanoid } from "nanoid";
+import { useLang } from "@/lib/i18n/LangProvider";
 
-type Step = "nationalId" | "name" | "bloodType";
+const STEPS = ["nationalId", "name", "bloodType", "emergencyCard"] as const;
+type Step = (typeof STEPS)[number];
 
 const BLOOD_TYPES = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 
@@ -45,12 +47,15 @@ function parseNationalId(id: string) {
 
 export default function OnboardingPage() {
   const router = useRouter();
+  const { t, lang } = useLang();
   const [step, setStep] = useState<Step>("nationalId");
   const [nationalId, setNationalId] = useState("");
   const [name, setName] = useState("");
   const [bloodType, setBloodType] = useState("");
   const [parsed, setParsed] = useState<ReturnType<typeof parseNationalId> | null>(null);
   const [idError, setIdError] = useState("");
+  // No default: the card is public, so each patient has to choose.
+  const [cardOn, setCardOn] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
 
   const handleIdSubmit = (e: React.FormEvent) => {
@@ -65,8 +70,8 @@ export default function OnboardingPage() {
     setStep("name");
   };
 
-  const handleComplete = async (skipBloodType = false) => {
-    if (!parsed || !parsed.valid) return;
+  const handleComplete = async () => {
+    if (!parsed || !parsed.valid || cardOn === null) return;
     const uid = auth.currentUser?.uid;
     if (!uid) return;
 
@@ -75,19 +80,21 @@ export default function OnboardingPage() {
       const idHash = await hashNationalId(nationalId);
       const cardId = nanoid(16); // unique NFC card ID
 
-      await setDoc(doc(db, "patients", uid), {
+      // Both documents or neither, so the public card can never disagree with the choice.
+      const batch = writeBatch(db);
+      batch.set(doc(db, "patients", uid), {
         displayName: name.trim(),
         nationalIdHash: idHash,
         nationalIdLast4: last4(nationalId),
         dateOfBirth: parsed.dob,
         sex: parsed.sex,
         governorateCode: parsed.governorateCode,
-        bloodType: skipBloodType ? null : (bloodType || null),
+        bloodType: bloodType || null,
         allergies: [],
         emergencyContacts: [],
         cardId,
         emergency: {
-          enabled: false,
+          enabled: cardOn,
           showBloodType: true,
           showAllergies: true,
           showConditions: true,
@@ -102,18 +109,24 @@ export default function OnboardingPage() {
         createdAt: serverTimestamp(),
       });
 
-      await setDoc(doc(db, "emergencyPublic", cardId), {
-        cardId,
-        patientUid: uid,
-        displayName: name.trim(),
-        bloodType: skipBloodType ? null : (bloodType || null),
-        allergies: [],
-        conditions: [],
-        criticalMeds: [],
-        contacts: [],
-        updatedAt: new Date().toLocaleDateString("en-GB"),
-        disabled: false,
-      });
+      batch.set(
+        doc(db, "emergencyPublic", cardId),
+        cardOn
+          ? {
+              cardId,
+              patientUid: uid,
+              displayName: name.trim(),
+              bloodType: bloodType || null,
+              allergies: [],
+              conditions: [],
+              criticalMeds: [],
+              contacts: [],
+              updatedAt: new Date().toLocaleDateString("en-GB"),
+              disabled: false,
+            }
+          : { cardId, patientUid: uid, disabled: true }
+      );
+      await batch.commit();
 
       // Signal AuthGuard that onboarding is done (bypasses Firestore sync race)
       if (typeof window !== "undefined") {
@@ -149,8 +162,8 @@ export default function OnboardingPage() {
 
       {/* Progress bar */}
       <div className="flex gap-2 mb-8">
-        {(["nationalId", "name", "bloodType"] as Step[]).map((s, i) => {
-          const stepIndex = ["nationalId", "name", "bloodType"].indexOf(step);
+        {STEPS.map((s, i) => {
+          const stepIndex = STEPS.indexOf(step);
           const thisIndex = i;
           return (
             <div
@@ -235,20 +248,60 @@ export default function OnboardingPage() {
             ))}
           </div>
           <button
-            onClick={() => handleComplete(false)}
-            disabled={saving}
-            className="w-full bg-primary text-primary-foreground py-4 rounded-xl font-semibold text-lg mb-3 disabled:opacity-50 hover:bg-primary/90 transition-colors"
+            onClick={() => setStep("emergencyCard")}
+            className="w-full bg-primary text-primary-foreground py-4 rounded-xl font-semibold text-lg mb-3 hover:bg-primary/90 transition-colors"
           >
-            {saving ? "Saving..." : "Finish Setup"}
+            Continue
           </button>
           <button
-            onClick={() => handleComplete(true)}
-            disabled={saving}
+            onClick={() => {
+              setBloodType("");
+              setStep("emergencyCard");
+            }}
             className="w-full text-muted-foreground py-3 text-sm"
           >
             Skip for now
           </button>
         </>
+      )}
+
+      {step === "emergencyCard" && (
+        <div dir={lang === "ar" ? "rtl" : "ltr"}>
+          <h1 id="card-choice" className="text-2xl font-bold mb-1 text-foreground">{t("onboarding_card_title")}</h1>
+          <p className="text-muted-foreground mb-6 text-sm leading-relaxed">{t("onboarding_card_subtitle")}</p>
+          <fieldset disabled={saving} aria-labelledby="card-choice" className="space-y-3 mb-4">
+            {([true, false] as const).map((on) => (
+              <label
+                key={String(on)}
+                className={`flex items-start gap-3 rounded-xl border-2 p-4 cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-ring ${
+                  cardOn === on ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="emergencyCard"
+                  checked={cardOn === on}
+                  onChange={() => setCardOn(on)}
+                  className="mt-1 h-4 w-4 shrink-0 accent-primary"
+                />
+                <span>
+                  <span className="block font-semibold text-foreground">{t(on ? "onboarding_card_on" : "onboarding_card_off")}</span>
+                  <span className="block text-sm text-muted-foreground mt-0.5 leading-relaxed">
+                    {t(on ? "onboarding_card_on_desc" : "onboarding_card_off_desc")}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="text-muted-foreground text-xs mb-6">{t("onboarding_card_later")}</p>
+          <button
+            onClick={handleComplete}
+            disabled={saving || cardOn === null}
+            className="w-full bg-primary text-primary-foreground py-4 rounded-xl font-semibold text-lg disabled:opacity-50 hover:bg-primary/90 transition-colors"
+          >
+            {t(saving ? "onboarding_saving" : "onboarding_finish")}
+          </button>
+        </div>
       )}
     </div>
   );

@@ -7,6 +7,7 @@ import { collection, addDoc, getDocs, doc, setDoc, updateDoc, getDoc, serverTime
 import { useLang } from "@/lib/i18n/LangProvider";
 import { DemoNotice } from "@/components/record/DemoNotice";
 import { Copy, Nfc, RotateCcw, Heart, Shield, Lock } from "lucide-react";
+import Link from "next/link";
 import { nanoid } from "nanoid";
 import { QRCodeSVG } from "qrcode.react";
 import { DEMO_HEALTH_CLAIMS, createDemoHealthPass, type DemoClaimType, type DemoHealthPass } from "@/lib/crypto/demoHealthPass";
@@ -28,6 +29,7 @@ export default function SharePage() {
   const [nfcWriting, setNfcWriting] = useState(false);
   const [nfcSuccess, setNfcSuccess] = useState(false);
   const [patientCardId, setPatientCardId] = useState<string>("");
+  const [cardOff, setCardOff] = useState(false);
   const [selectedClaim, setSelectedClaim] = useState<DemoClaimType>("viral_clearance");
   const [demoPass, setDemoPass] = useState<DemoHealthPass | null>(null);
   const [creatingPass, setCreatingPass] = useState(false);
@@ -56,9 +58,18 @@ export default function SharePage() {
       // Create the public card only if it doesn't exist yet. Re-writing it on every visit
       // used to wipe the Emergency settings (conditions/meds) and re-enable disabled cards.
       const cardSnap = await getDoc(cardRef);
-      if (cardSnap.exists()) return;
+      if (cardSnap.exists()) {
+        setCardOff(cardSnap.data().disabled === true);
+        return;
+      }
 
       const pData = pSnap.data();
+      if (pData?.emergency?.enabled === false) {
+        await setDoc(cardRef, { cardId: cId, patientUid: uid, disabled: true });
+        setCardOff(true);
+        return;
+      }
+
       const customConditions = (pData?.conditions as string[]) || [];
       let diagConditions: string[] = [];
       try {
@@ -204,6 +215,17 @@ export default function SharePage() {
             This link is permanent and never expires. Tapping the NFC card opens your blood type, allergies, and emergency contacts instantly with no login required.
             If a tag still shows &quot;invalid or expired&quot;, it was written with an old doctor link — flash it again with the button below.
           </p>
+
+          {cardOff && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 space-y-1">
+              <p className="font-semibold">
+                {isRTL ? "بطاقة الطوارئ متوقفة. من يفتح هذا الرابط لن يرى أي شيء." : "Your emergency card is off. Anyone who opens this link sees nothing."}
+              </p>
+              <Link href="/settings/emergency" className="font-semibold underline">
+                {isRTL ? "تشغيلها من الإعدادات" : "Turn it on in Settings"}
+              </Link>
+            </div>
+          )}
 
           {emergencyUrl && (
             <div className="space-y-3 pt-1">
