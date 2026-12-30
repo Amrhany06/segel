@@ -12,6 +12,8 @@ import {
   doc,
   getDoc,
   addDoc,
+  orderBy,
+  query,
   serverTimestamp,
   Timestamp,
 } from "firebase/firestore";
@@ -76,203 +78,145 @@ function Section({
   );
 }
 
+interface GrantLoad {
+  state: ViewState;
+  record?: PatientRecord;
+  expiresAt?: Date;
+  permission?: "readOnly" | "readWrite";
+  label?: string;
+}
+
+async function loadGrant(id: string): Promise<GrantLoad> {
+  try {
+    const grantSnap = await getDoc(doc(db, "publicGrants", id));
+    if (!grantSnap.exists()) return { state: "invalid" };
+
+    const grantData = grantSnap.data();
+    const permission = grantData.permission === "readWrite" ? "readWrite" : "readOnly";
+    const expiresAt = (grantData.expiresAt as Timestamp)?.toDate
+      ? (grantData.expiresAt as Timestamp).toDate()
+      : new Date(Date.now() + 86400000);
+
+    if (grantData.revoked || expiresAt < new Date()) return { state: "expired" };
+
+    // Grants always embed a snapshot; the private patient record is never read from here.
+    if (!grantData.recordSnapshot) return { state: "invalid" };
+
+    return {
+      state: "record",
+      record: grantData.recordSnapshot as PatientRecord,
+      expiresAt,
+      permission,
+      label: grantData.label as string | undefined,
+    };
+  } catch (err) {
+    // Security rules deny reads of revoked/expired grants.
+    if ((err as { code?: string })?.code === "permission-denied") return { state: "expired" };
+    console.error("Failed to load grant:", err);
+    return { state: "invalid" };
+  }
+}
+
+// Visit notes live under the share link, not in the private patient record. firestore.rules
+// checks these exact fields and lengths, and only accepts them on a live read-write link.
+interface EncounterInput {
+  diagnosis: string;
+  notes: string;
+  prescriptions: string;
+  orders: string;
+  followUp: string;
+}
+
+interface EncounterItem extends EncounterInput {
+  id: string;
+  time: string;
+}
+
+const MAX_NOTE_LENGTH = 2000;
+
+const notesRef = (grantId: string) => collection(db, "publicGrants", grantId, "doctorNotes");
+
+async function loadEncounters(grantId: string): Promise<EncounterItem[]> {
+  const snap = await getDocs(query(notesRef(grantId), orderBy("createdAt", "desc")));
+  return snap.docs.map((d) => {
+    const { createdAt, ...note } = d.data() as EncounterInput & { createdAt?: Timestamp };
+    return { ...note, id: d.id, time: createdAt?.toDate().toLocaleString("ar-EG") ?? "" };
+  });
+}
+
 export default function DoctorViewPage({ params }: { params: Promise<{ grantId: string }> }) {
   const [viewState, setViewState] = useState<ViewState>("loading");
   const [record, setRecord] = useState<PatientRecord | null>(null);
   const [openSection, setOpenSection] = useState<string | null>("alerts");
   const [expiresAt, setExpiresAt] = useState<Date | null>(null);
   const [permission, setPermission] = useState<"readOnly" | "readWrite">("readOnly");
-  const [patientUid, setPatientUid] = useState<string | null>(null);
-  interface EncounterItem {
-    id: string;
-    diagnosis: string;
-    notes: string;
-    prescriptions: string;
-    orders: string;
-    followUp: string;
-    doctorName: string;
-    time: string;
-  }
-
-  const [encounters, setEncounters] = useState<EncounterItem[]>([
-    {
-      id: "enc-1",
-      diagnosis: "متابعة السكري والضغط - استقرار نسبي",
-      notes: "ضغط الدم 125/80 mmHg، النبض 74 bpm، فحص الصدر والقلب طبيعي، لا توجد وذمة بالأطراف.",
-      prescriptions: "استمرار على Concor 5mg صباحاً + Glucophage 1000mg بعد العشاء.",
-      orders: "تحليل سكر تراكمي HbA1c + فحص قاع عين دوري بعد شهرين.",
-      followUp: "بعد 3 شهور",
-      doctorName: "د. هاني م. (عيادة الباطنة والسكر)",
-      time: "اليوم - 11:30 ص",
-    },
-  ]);
-
+  const [grantLabel, setGrantLabel] = useState("");
+  const [encounters, setEncounters] = useState<EncounterItem[]>([]);
   const [encDiagnosis, setEncDiagnosis] = useState("");
   const [encNotes, setEncNotes] = useState("");
   const [encPrescriptions, setEncPrescriptions] = useState("");
   const [encOrders, setEncOrders] = useState("");
   const [encFollowUp, setEncFollowUp] = useState("بعد 3 شهور");
   const [savingEncounter, setSavingEncounter] = useState(false);
-  const [encounterSuccess, setEncounterSuccess] = useState(false);
+  const [encounterStatus, setEncounterStatus] = useState<"idle" | "empty" | "saved" | "failed">("idle");
   const { grantId } = use(params);
 
+  useEffect(() => {
+    let cancelled = false;
+    loadGrant(grantId).then((res) => {
+      if (cancelled) return;
+      if (res.record) setRecord(res.record);
+      if (res.expiresAt) setExpiresAt(res.expiresAt);
+      if (res.permission) setPermission(res.permission);
+      if (res.label) setGrantLabel(res.label);
+      setViewState(res.state);
+      if (res.state !== "record") return;
+      loadEncounters(grantId)
+        .then((items) => {
+          if (!cancelled) setEncounters(items);
+        })
+        .catch((err) => console.warn("Could not load visit notes:", err));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [grantId]);
+
   const applyQuickPreset = (presetText: string) => {
-    setEncNotes((prev) => (prev ? `${prev} · ${presetText}` : presetText));
+    setEncNotes((prev) => (prev ? `${prev} · ${presetText}` : presetText).slice(0, MAX_NOTE_LENGTH));
   };
 
   const handleSaveEncounter = async () => {
-    if (!encDiagnosis.trim() && !encNotes.trim() && !encPrescriptions.trim() && !encOrders.trim()) {
-      alert("يرجى إدخال التشخيص أو الملاحظات أو الروشتة لتوثيق الكشف.");
+    const note: EncounterInput = {
+      diagnosis: encDiagnosis.trim(),
+      notes: encNotes.trim(),
+      prescriptions: encPrescriptions.trim(),
+      orders: encOrders.trim(),
+      followUp: encFollowUp,
+    };
+    if (!note.diagnosis && !note.notes && !note.prescriptions && !note.orders) {
+      setEncounterStatus("empty");
       return;
     }
 
     setSavingEncounter(true);
-    const newEnc: EncounterItem = {
-      id: `enc-${Date.now()}`,
-      diagnosis: encDiagnosis.trim() || "فحص واستشارة دورية",
-      notes: encNotes.trim() || "تم الفحص السريري ومراجعة حالة المريض.",
-      prescriptions: encPrescriptions.trim() || "استمرار على نفس الخطة العلاجية الحالية.",
-      orders: encOrders.trim() || "لا توجد فحوصات إضافية مطلوبة حالياً.",
-      followUp: encFollowUp,
-      doctorName: "طبيب معتمد (بوابة الأطباء - سجل)",
-      time: new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" }),
-    };
-
-    setEncounters((prev) => [newEnc, ...prev]);
-
-    if (patientUid) {
-      try {
-        await addDoc(collection(db, "patients", patientUid, "doctorNotes"), {
-          ...newEnc,
-          grantId,
-          createdAt: serverTimestamp(),
-        });
-      } catch (err) {
-        console.warn("Saving encounter failed:", err);
-      }
-    }
-
-    setEncDiagnosis("");
-    setEncNotes("");
-    setEncPrescriptions("");
-    setEncOrders("");
-    setSavingEncounter(false);
-    setEncounterSuccess(true);
-    setTimeout(() => setEncounterSuccess(false), 3000);
-  };
-
-  const loadRecord = async (id: string) => {
+    setEncounterStatus("idle");
     try {
-      // 1. Direct query against publicGrants collection
-      const grantSnap = await getDoc(doc(db, "publicGrants", id));
-
-      if (!grantSnap.exists()) {
-        setViewState("invalid");
-        return;
-      }
-
-      const grantData = grantSnap.data();
-      if (grantData.permission) {
-        setPermission(grantData.permission);
-      }
-      const expiresAtDate = (grantData.expiresAt as Timestamp)?.toDate
-        ? (grantData.expiresAt as Timestamp).toDate()
-        : new Date(Date.now() + 86400000);
-
-      if (grantData.revoked || expiresAtDate < new Date()) {
-        setViewState("expired");
-        return;
-      }
-
-      setExpiresAt(expiresAtDate);
-
-      const pUid = grantData.patientUid;
-      if (pUid) {
-        setPatientUid(pUid);
-        try {
-          const notesSnap = await getDocs(collection(db, "patients", pUid, "doctorNotes"));
-          if (!notesSnap.empty) {
-            const fetched: EncounterItem[] = notesSnap.docs.map(d => {
-              const nd = d.data();
-              return {
-                id: d.id,
-                diagnosis: nd.diagnosis || nd.text || "متابعة سريرية سابقة",
-                notes: nd.notes || nd.text || "فحص واستشارة دورية",
-                prescriptions: nd.prescriptions || "—",
-                orders: nd.orders || "—",
-                followUp: nd.followUp || "—",
-                doctorName: nd.doctorName || "طبيب معتمد",
-                time: nd.time || nd.createdTimeString || "سابقاً",
-              };
-            });
-            setEncounters(prev => [...fetched, ...prev.filter(p => !fetched.some(f => f.id === p.id))]);
-          }
-        } catch (noteErr) {
-          console.warn("Could not load previous doctor notes:", noteErr);
-        }
-      }
-
-      // If recordSnapshot is embedded in publicGrant (preferred & secure)
-      if (grantData.recordSnapshot) {
-        setRecord(grantData.recordSnapshot);
-        setViewState("record");
-        return;
-      }
-
-      const patientUid = pUid;
-
-      // 2. Fallback: Fetch patient record components directly
-      try {
-        const [patientDoc, rxSnap, labSnap, alertSnap, diagSnap] = await Promise.all([
-          getDoc(doc(db, "patients", patientUid)),
-          getDocs(collection(db, "patients", patientUid, "prescriptions")),
-          getDocs(collection(db, "patients", patientUid, "labResults")),
-          getDocs(collection(db, "patients", patientUid, "alerts")),
-          getDocs(collection(db, "patients", patientUid, "diagnoses")),
-        ]);
-
-        const patientProfile = patientDoc.data();
-
-        setRecord({
-          displayName: patientProfile?.displayName ?? "Patient",
-          dateOfBirth: patientProfile?.dateOfBirth ?? "",
-          sex: patientProfile?.sex ?? "",
-          bloodType: patientProfile?.bloodType ?? null,
-          prescriptions: rxSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-          labResults: labSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-          alerts: alertSnap.docs.filter((d) => d.data().status === "open").map((d) => ({ id: d.id, ...d.data() })),
-          diagnoses: diagSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-        });
-
-        setViewState("record");
-        return;
-      } catch (subErr) {
-        console.warn("Direct patient read failed (security rules):", subErr);
-      }
-
-      // If direct read is blocked but the grant itself is valid:
-      setRecord({
-        displayName: grantData.label || "Patient",
-        dateOfBirth: "",
-        sex: "",
-        bloodType: null,
-        prescriptions: [],
-        labResults: [],
-        alerts: [],
-        diagnoses: [],
-      });
-      setViewState("record");
+      const added = await addDoc(notesRef(grantId), { ...note, createdAt: serverTimestamp() });
+      setEncounters((prev) => [{ ...note, id: added.id, time: new Date().toLocaleString("ar-EG") }, ...prev]);
+      setEncDiagnosis("");
+      setEncNotes("");
+      setEncPrescriptions("");
+      setEncOrders("");
+      setEncounterStatus("saved");
     } catch (err) {
-      console.error("Failed to load grant:", err);
-      setViewState("invalid");
+      // Keep what the doctor typed so nothing is lost when the link has just expired.
+      console.error("Saving visit note failed:", err);
+      setEncounterStatus("failed");
+    } finally {
+      setSavingEncounter(false);
     }
   };
-
-  useEffect(() => {
-    if (!grantId) return;
-    loadRecord(grantId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [grantId]);
 
   if (viewState === "loading") {
     return (
@@ -386,6 +330,8 @@ export default function DoctorViewPage({ params }: { params: Promise<{ grantId: 
           badgeColor="bg-primary/10 text-primary font-bold"
         >
           <div className="space-y-4" dir="rtl">
+            {permission === "readWrite" ? (
+            <>
             {/* Quick Clinical Status Presets */}
             <div className="space-y-1.5">
               <p className="text-xs font-semibold text-foreground">إجراءات سريرية سريعة بنقرة واحدة:</p>
@@ -421,11 +367,6 @@ export default function DoctorViewPage({ params }: { params: Promise<{ grantId: 
                   <Stethoscope className="w-4 h-4 text-primary" />
                   <h3 className="font-bold text-xs text-foreground">توثيق الكشف السريري الحالي:</h3>
                 </div>
-                {permission === "readOnly" && (
-                  <span className="text-[10px] bg-amber-100 text-amber-800 font-semibold px-2 py-0.5 rounded-full border border-amber-300">
-                    قراءة فقط (ملاحظات محلية)
-                  </span>
-                )}
               </div>
 
               {/* 1. Diagnosis */}
@@ -436,6 +377,7 @@ export default function DoctorViewPage({ params }: { params: Promise<{ grantId: 
                 <input
                   type="text"
                   placeholder="مثال: Type 2 Diabetes Mellitus - Uncontrolled / التهاب معوي حاد"
+                  maxLength={MAX_NOTE_LENGTH}
                   value={encDiagnosis}
                   onChange={(e) => setEncDiagnosis(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-border bg-background text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
@@ -450,6 +392,7 @@ export default function DoctorViewPage({ params }: { params: Promise<{ grantId: 
                 <textarea
                   rows={2}
                   placeholder="الضغط: 130/80 - النبض: 76 bpm - فحص الصدر والقلب طبيعي، لا توجد وذمة بالأطراف..."
+                  maxLength={MAX_NOTE_LENGTH}
                   value={encNotes}
                   onChange={(e) => setEncNotes(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-border bg-background text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary resize-none"
@@ -465,6 +408,7 @@ export default function DoctorViewPage({ params }: { params: Promise<{ grantId: 
                 <textarea
                   rows={2}
                   placeholder="مثال: Glucophage 1000mg (قرص بعد العشاء) · Concor 5mg (قرص صباحاً)..."
+                  maxLength={MAX_NOTE_LENGTH}
                   value={encPrescriptions}
                   onChange={(e) => setEncPrescriptions(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-border bg-background text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary resize-none"
@@ -480,6 +424,7 @@ export default function DoctorViewPage({ params }: { params: Promise<{ grantId: 
                 <input
                   type="text"
                   placeholder="مثال: سكر تراكمي HbA1c + وظائف كلى / أشعة سونار على البطن"
+                  maxLength={MAX_NOTE_LENGTH}
                   value={encOrders}
                   onChange={(e) => setEncOrders(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-border bg-background text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
@@ -519,25 +464,44 @@ export default function DoctorViewPage({ params }: { params: Promise<{ grantId: 
                   className="w-full py-2.5 bg-primary text-primary-foreground font-bold rounded-xl text-xs hover:opacity-95 transition-opacity flex items-center justify-center gap-2 shadow-sm"
                 >
                   <FileText className="w-4 h-4" />
-                  <span>{savingEncounter ? "جاري التوثيق..." : "اعتماد وتوثيق الكشف في ملف المريض"}</span>
+                  <span>{savingEncounter ? "جاري التوثيق..." : "حفظ ملاحظات الكشف"}</span>
                 </button>
-                {encounterSuccess && (
-                  <p className="text-center text-xs text-emerald-700 font-bold mt-2 bg-emerald-50 border border-emerald-200 py-1.5 rounded-lg animate-in fade-in">
-                    ✓ تم توثيق الكشف السريري وإضافته لملف المريض بنجاح!
+                {encounterStatus === "saved" && (
+                  <p role="status" className="text-center text-xs text-emerald-700 font-bold mt-2 bg-emerald-50 border border-emerald-200 py-1.5 rounded-lg animate-in fade-in">
+                    ✓ تم الحفظ. تظهر الملاحظات لمن يملك هذا الرابط حتى انتهاء صلاحيته.
+                  </p>
+                )}
+                {encounterStatus === "empty" && (
+                  <p role="alert" className="text-center text-xs text-amber-800 font-bold mt-2 bg-amber-50 border border-amber-200 py-1.5 rounded-lg">
+                    يرجى إدخال التشخيص أو الملاحظات أو الروشتة أولاً.
+                  </p>
+                )}
+                {encounterStatus === "failed" && (
+                  <p role="alert" className="text-center text-xs text-destructive font-bold mt-2 bg-destructive/5 border border-destructive/30 py-1.5 rounded-lg">
+                    لم يتم الحفظ. تأكد من الاتصال ومن أن الرابط ما زال صالحاً، ثم حاول مرة أخرى.
                   </p>
                 )}
               </div>
             </div>
+            </>
+            ) : (
+              <p className="text-xs text-muted-foreground bg-muted/40 rounded-xl p-3">
+                هذا الرابط للقراءة فقط، ولا يسمح بإضافة ملاحظات.
+              </p>
+            )}
 
             {/* Documented Session History Log */}
             <div className="space-y-2.5 pt-2 border-t border-border">
-              <p className="text-xs font-bold text-foreground">سجل الجلسات والكشوفات الموثقة:</p>
+              <p className="text-xs font-bold text-foreground">ملاحظات الكشف على هذا الرابط:</p>
+              {encounters.length === 0 && (
+                <p className="text-xs text-muted-foreground">لا توجد ملاحظات بعد.</p>
+              )}
               {encounters.map((enc) => (
                 <div key={enc.id} className="p-3.5 bg-card border border-border rounded-2xl text-xs space-y-2 shadow-2xs">
                   <div className="flex justify-between items-start border-b border-border/60 pb-2">
                     <div>
-                      <p className="font-bold text-sm text-primary">{enc.diagnosis}</p>
-                      <p className="text-[10px] text-muted-foreground mt-0.5">{enc.doctorName}</p>
+                      <p className="font-bold text-sm text-primary">{enc.diagnosis || "ملاحظة كشف"}</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">{grantLabel || "عبر رابط المشاركة"}</p>
                     </div>
                     <span className="text-[10px] text-muted-foreground font-mono bg-muted px-2 py-0.5 rounded">
                       {enc.time}
@@ -567,8 +531,8 @@ export default function DoctorViewPage({ params }: { params: Promise<{ grantId: 
 
                   <div className="flex justify-between items-center text-[10px] text-muted-foreground pt-1 border-t border-border/40">
                     <span>موعد المتابعة: <strong className="text-foreground">{enc.followUp}</strong></span>
-                    <span className="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                      معتمد رقمياً ✓
+                    <span className="text-amber-800 font-bold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                      هوية الكاتب غير موثقة
                     </span>
                   </div>
                 </div>

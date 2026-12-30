@@ -10,43 +10,91 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    // The signed-in user writes a doc stamped with their own uid, and (for existing
+    // docs) only one that already belongs to them — prevents hijacking others' docs.
+    function writesOwnDoc() {
+      return isSignedIn()
+        && request.resource.data.patientUid == request.auth.uid
+        && (resource == null || resource.data.patientUid == request.auth.uid);
+    }
+
+    function ownsExisting() {
+      return isSignedIn() && resource != null && resource.data.patientUid == request.auth.uid;
+    }
+
     // ── Emergency public cards ────────────────────────────────────────────────
-    // /emergencyPublic/{cardId} — world readable (NFC tap), writable only by owner
+    // /emergencyPublic/{cardId}: fetched by its unguessable id from an NFC tag / QR
+    // without login. Only the minimal fields the patient chose to publish live here.
     match /emergencyPublic/{cardId} {
-      allow read: if true; // NFC card must work on any phone without auth
-      allow create, update: if isSignedIn() && (
-        request.resource.data.patientUid == request.auth.uid ||
-        resource.data.patientUid == request.auth.uid
-      );
-      allow delete: if isSignedIn() && resource.data.patientUid == request.auth.uid;
+      // Direct get only (no listing/searching). Disabled cards are hidden from the public.
+      allow get: if resource == null || resource.data.get('disabled', false) != true || ownsExisting();
+      allow list: if false;
+      allow create, update: if writesOwnDoc() && request.resource.data.cardId == cardId;
+      allow delete: if ownsExisting();
     }
 
-    // ── Public doctor access grants ───────────────────────────────────────────
-    // /publicGrants/{grantId} — readable by doctor with direct link token; writable only by the issuing patient
+    // ── Doctor share links ────────────────────────────────────────────────────
+    // /publicGrants/{grantId}: unguessable id; carries a snapshot of the record.
+    // Revoked or expired grants cannot be read by anyone but the patient.
     match /publicGrants/{grantId} {
-      allow read: if true;
-      allow create, update: if isSignedIn() && (
-        request.resource.data.patientUid == request.auth.uid ||
-        resource.data.patientUid == request.auth.uid
-      );
-      allow delete: if isSignedIn() && resource.data.patientUid == request.auth.uid;
-    }
+      allow get: if resource == null
+        || (resource.data.get('revoked', false) != true && resource.data.expiresAt > request.time)
+        || ownsExisting();
+      allow list: if false;
+      allow create: if writesOwnDoc() && request.resource.data.grantId == grantId;
+      allow update: if writesOwnDoc();
+      allow delete: if ownsExisting();
 
-    // ── Patient root doc ──────────────────────────────────────────────────────
-    match /patients/{uid} {
-      // Patient profile: readable and writable by the patient owner; also readable by doctor with grant
-      allow read: if isOwner(uid) || isSignedIn();
-      allow write: if isOwner(uid);
+      // Visit notes a doctor adds through a read-write link. The doctor is not signed in:
+      // holding a live link is the only credential, so notes stay outside the patient record
+      // and the app must show them as unverified.
+      match /doctorNotes/{noteId} {
+        function grant() {
+          return get(/databases/$(database)/documents/publicGrants/$(grantId)).data;
+        }
 
-      // Sub-collections: prescriptions, labs, diagnoses, alerts, doctorNotes
-      match /{subcollection}/{docId} {
-        allow read: if isOwner(uid) || isSignedIn();
-        // Allow write if owner, OR if authenticated doctor adding doctorNotes
-        allow write: if isOwner(uid) || (
-          isSignedIn() && subcollection == "doctorNotes"
-        );
+        function grantIsLive() {
+          return grant().get('revoked', false) != true && grant().expiresAt > request.time;
+        }
+
+        function ownsGrant() {
+          return isSignedIn() && grant().patientUid == request.auth.uid;
+        }
+
+        function isText(value) {
+          return value is string && value.size() <= 2000;
+        }
+
+        function isValidNote(note) {
+          return note.keys().hasOnly(['diagnosis', 'notes', 'prescriptions', 'orders', 'followUp', 'createdAt'])
+            && note.keys().hasAll(['diagnosis', 'notes', 'prescriptions', 'orders', 'followUp', 'createdAt'])
+            && isText(note.diagnosis)
+            && isText(note.notes)
+            && isText(note.prescriptions)
+            && isText(note.orders)
+            && isText(note.followUp)
+            && note.createdAt == request.time;
+        }
+
+        allow read: if ownsGrant() || grantIsLive();
+        allow create: if grantIsLive()
+          && grant().permission == 'readWrite'
+          && isValidNote(request.resource.data);
+        allow update: if false;
+        allow delete: if ownsGrant();
       }
     }
+
+    // ── Patient record (private) ──────────────────────────────────────────────
+    // Only the patient can read or write their own record and all sub-collections.
+    match /patients/{uid} {
+      allow read, write: if isOwner(uid);
+
+      match /{subcollection}/{docId} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // Everything else is denied by default.
   }
 }
-
