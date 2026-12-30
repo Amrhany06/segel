@@ -70,7 +70,7 @@ export function AlertsPanel({ isOpen, onClose }: AlertsPanelProps) {
       const prescriptions = rxSnap.docs.map((d) => ({ id: d.id, ...d.data() } as Prescription));
       const labResults = labSnap.docs.map((d) => ({ id: d.id, ...d.data() } as LabResult));
       const existingRuleIds = new Set(alertSnap.docs.map((d) => d.data().ruleId as string));
-      const generated = detectConflicts(prescriptions, labResults, 1);
+      const generated = detectConflicts(prescriptions, labResults);
       for (const alert of generated) {
         if (!existingRuleIds.has(alert.ruleId)) {
           await addDoc(collection(db, "patients", uid, "alerts"), {

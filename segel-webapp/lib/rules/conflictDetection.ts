@@ -87,8 +87,7 @@ export interface GeneratedAlert {
 
 export function detectConflicts(
   prescriptions: Prescription[],
-  labResults: LabResult[],
-  _recordVersion?: number
+  labResults: LabResult[]
 ): GeneratedAlert[] {
   const alerts: GeneratedAlert[] = [];
   const activePrescriptions = prescriptions.filter(p => p.status === "Active");

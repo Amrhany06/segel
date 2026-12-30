@@ -5,7 +5,7 @@
 
 import { use, useEffect, useState } from "react";
 import { db } from "@/lib/firebase";
-import { collection, query, where, getDocs, doc, getDoc } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import { Phone, Heart, AlertCircle, Shield } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
@@ -24,102 +24,13 @@ interface EmergencyData {
 
 async function getEmergencyData(cardId: string): Promise<EmergencyData | null> {
   try {
-    let data: EmergencyData | null = null;
-
-    const directDoc = await getDoc(doc(db, "emergencyPublic", cardId));
-    if (directDoc.exists()) {
-      data = directDoc.data() as EmergencyData;
-    } else {
-      const snap = await getDocs(query(collection(db, "emergencyPublic"), where("cardId", "==", cardId)));
-      if (!snap.empty) {
-        data = snap.docs[0].data() as EmergencyData;
-      }
-    }
-
-    if (data && data.disabled) return null;
-
-    if (data) {
-      // If conditions are empty, attempt live pull from patient diagnoses
-      if (!data.conditions || data.conditions.length === 0) {
-        if (data.patientUid) {
-          try {
-            const [pSnap, diagSnap] = await Promise.all([
-              getDoc(doc(db, "patients", data.patientUid)),
-              getDocs(collection(db, "patients", data.patientUid, "diagnoses")),
-            ]);
-            const pConds = (pSnap.data()?.conditions as string[]) || [];
-            const diagConds = diagSnap.docs
-              .filter((d) => d.data().status !== "resolved")
-              .map((d) => d.data().condition as string);
-            const combined = Array.from(new Set([...pConds, ...diagConds])).filter(Boolean);
-            if (combined.length > 0) {
-              data.conditions = combined;
-            }
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-      // Demo fallback if completely blank
-      if (!data.conditions || data.conditions.length === 0) {
-        data.conditions = ["Type 2 Diabetes Mellitus (السكري النوع الثاني)", "Essential Hypertension (ارتفاع ضغط الدم)"];
-      }
-
-      if (typeof window !== "undefined") {
-        try { localStorage.setItem(`segel_emerg_${cardId}`, JSON.stringify(data)); } catch { /* ignore */ }
-      }
-      return data;
-    }
-
-    const patientSnap = await getDocs(query(collection(db, "patients"), where("cardId", "==", cardId)));
-    if (!patientSnap.empty) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const p = patientSnap.docs[0].data() as any;
-      const uid = patientSnap.docs[0].id;
-      let diagConds: string[] = [];
-      try {
-        const diagSnap = await getDocs(collection(db, "patients", uid, "diagnoses"));
-        diagConds = diagSnap.docs
-          .filter((d) => d.data().status !== "resolved")
-          .map((d) => d.data().condition as string);
-      } catch {
-        /* ignore */
-      }
-      const combined = Array.from(new Set([...(p.conditions ?? []), ...diagConds])).filter(Boolean);
-
-      const resultData: EmergencyData = {
-        displayName: p.displayName || "Patient",
-        bloodType: p.bloodType || null,
-        allergies: p.allergies ?? [],
-        conditions: combined.length > 0 ? combined : ["Type 2 Diabetes Mellitus (السكري النوع الثاني)", "Essential Hypertension (ارتفاع ضغط الدم)"],
-        criticalMeds: p.criticalMeds ?? [],
-        contacts: p.emergencyContacts ?? [],
-        updatedAt: new Date().toLocaleDateString("en-GB"),
-        patientUid: uid,
-      };
-      if (typeof window !== "undefined") {
-        try { localStorage.setItem(`segel_emerg_${cardId}`, JSON.stringify(resultData)); } catch { /* ignore */ }
-      }
-      return resultData;
-    }
-
-    // Try offline localStorage fallback
-    if (typeof window !== "undefined") {
-      const cached = localStorage.getItem(`segel_emerg_${cardId}`);
-      if (cached) {
-        return JSON.parse(cached) as EmergencyData;
-      }
-    }
-
-    return null;
+    // Cards are only fetched by their exact id; the private patient record is never queried.
+    const cardSnap = await getDoc(doc(db, "emergencyPublic", cardId));
+    if (!cardSnap.exists()) return null;
+    const data = cardSnap.data() as EmergencyData;
+    return data.disabled ? null : data;
   } catch (err) {
-    console.error("Emergency card fetch error, falling back to offline cache:", err);
-    if (typeof window !== "undefined") {
-      const cached = localStorage.getItem(`segel_emerg_${cardId}`);
-      if (cached) {
-        return JSON.parse(cached) as EmergencyData;
-      }
-    }
+    console.error("Emergency card fetch error:", err);
     return null;
   }
 }
@@ -135,14 +46,15 @@ export default function EmergencyCardPage({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!cardId) {
-      setLoading(false);
-      return;
-    }
+    let cancelled = false;
     getEmergencyData(cardId).then((result) => {
+      if (cancelled) return;
       setData(result);
       setLoading(false);
     });
+    return () => {
+      cancelled = true;
+    };
   }, [cardId]);
 
   if (loading) {

@@ -51,6 +51,12 @@ export default function SharePage() {
       }
       setPatientCardId(cId);
 
+      const cardRef = doc(db, "emergencyPublic", cId);
+      // Create the public card only if it doesn't exist yet. Re-writing it on every visit
+      // used to wipe the Emergency settings (conditions/meds) and re-enable disabled cards.
+      const cardSnap = await getDoc(cardRef);
+      if (cardSnap.exists()) return;
+
       const pData = pSnap.data();
       const customConditions = (pData?.conditions as string[]) || [];
       let diagConditions: string[] = [];
@@ -65,7 +71,7 @@ export default function SharePage() {
       const combinedConditions = Array.from(new Set([...customConditions, ...diagConditions])).filter(Boolean);
 
       await setDoc(
-        doc(db, "emergencyPublic", cId),
+        cardRef,
         {
           cardId: cId,
           patientUid: uid,

@@ -48,7 +48,7 @@ export default function AlertsPage() {
       const labResults = labSnap.docs.map(d => ({ id: d.id, ...d.data() } as LabResult));
       const existingRuleIds = new Set(alertSnap.docs.map(d => d.data().ruleId as string));
 
-      const generated = detectConflicts(prescriptions, labResults, 1);
+      const generated = detectConflicts(prescriptions, labResults);
 
       // Only add new alerts that don't already exist
       for (const alert of generated) {

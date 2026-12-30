@@ -3,6 +3,9 @@
 import { useState, useEffect } from "react";
 import { auth, db } from "@/lib/firebase";
 import { doc, getDoc, setDoc, collection, getDocs } from "firebase/firestore";
+import { onAuthStateChanged } from "firebase/auth";
+import { nanoid } from "nanoid";
+import type { Allergy, EmergencyContact } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n/LangProvider";
 import { ChevronRight, Shield, Save, Loader2 } from "lucide-react";
@@ -16,13 +19,13 @@ interface EmergencySettings {
   showContacts: boolean;
 }
 
-interface PatientData {
-  cardId: string;
+interface PatientInfo {
+  cardId?: string;
   displayName?: string;
-  bloodType?: string;
-  allergies?: Array<{ substance: string; reaction: string; severity: string }>;
+  bloodType?: string | null;
+  allergies?: Allergy[];
   conditions?: string[];
-  emergencyContacts?: Array<{ name: string; relation: string; phone: string }>;
+  emergencyContacts?: EmergencyContact[];
   emergency?: Partial<EmergencySettings>;
 }
 
@@ -66,21 +69,26 @@ export default function EmergencySettingsPage() {
   const { t } = useLang();
   const router = useRouter();
   const [settings, setSettings] = useState<EmergencySettings>(DEFAULT_SETTINGS);
-  const [patient, setPatient] = useState<PatientData | null>(null);
+  const [patient, setPatient] = useState<PatientInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    const uid = auth.currentUser?.uid;
-    if (!uid) return;
-    getDoc(doc(db, "patients", uid)).then(snap => {
-      const data = snap.data() as PatientData | undefined;
-      setPatient(data ?? null);
-      if (data?.emergency) {
-        setSettings({ ...DEFAULT_SETTINGS, ...data.emergency });
+    // Wait for Firebase to restore the session; auth.currentUser is null right after a refresh.
+    return onAuthStateChanged(auth, (user) => {
+      if (!user) {
+        setLoading(false);
+        return;
       }
-      setLoading(false);
+      getDoc(doc(db, "patients", user.uid))
+        .then((snap) => {
+          const data = (snap.data() as PatientInfo | undefined) ?? null;
+          setPatient(data);
+          if (data?.emergency) setSettings({ ...DEFAULT_SETTINGS, ...data.emergency });
+        })
+        .catch((err) => console.error("Failed to load emergency settings:", err))
+        .finally(() => setLoading(false));
     });
   }, []);
 
@@ -90,8 +98,12 @@ export default function EmergencySettingsPage() {
     setSaving(true);
 
     try {
+      // Older accounts may not have a card id yet: create one, as the Share page does.
+      const cardId = patient.cardId || nanoid(16);
+      if (!patient.cardId) setPatient({ ...patient, cardId });
+
       // Update patient emergency settings
-      await setDoc(doc(db, "patients", uid), { emergency: settings }, { merge: true });
+      await setDoc(doc(db, "patients", uid), { emergency: settings, cardId }, { merge: true });
 
       if (settings.enabled) {
         // Gather data to publish to emergencyPublic
@@ -111,11 +123,11 @@ export default function EmergencySettingsPage() {
         const customConditions = ((patient.conditions as string[]) ?? []);
         const combinedConditions = Array.from(new Set([...customConditions, ...diagConditions])).filter(Boolean);
 
-        await setDoc(doc(db, "emergencyPublic", patient.cardId), {
-          cardId: patient.cardId,
+        await setDoc(doc(db, "emergencyPublic", cardId), {
+          cardId,
           patientUid: uid,
-          displayName: patient.displayName,
-          bloodType: settings.showBloodType ? patient.bloodType : null,
+          displayName: patient.displayName || "Patient",
+          bloodType: settings.showBloodType ? (patient.bloodType ?? null) : null,
           allergies: settings.showAllergies ? (patient.allergies ?? []) : [],
           conditions: settings.showConditions ? combinedConditions : [],
           criticalMeds: settings.showCriticalMeds ? activeMeds : [],
@@ -123,11 +135,12 @@ export default function EmergencySettingsPage() {
           updatedAt: new Date().toLocaleDateString("en-GB"),
         });
       } else {
-        // Disable — clear the public card
-        await setDoc(doc(db, "emergencyPublic", patient.cardId), {
-          cardId: patient.cardId,
+        // Disable — wipe the published data, keep only the ownership stamp
+        await setDoc(doc(db, "emergencyPublic", cardId), {
+          cardId,
+          patientUid: uid,
           disabled: true,
-        }, { merge: true });
+        });
       }
 
       setSaved(true);
