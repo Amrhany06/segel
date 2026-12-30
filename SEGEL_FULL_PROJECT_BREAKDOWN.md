@@ -1,5 +1,13 @@
 # Segel (سجل) — Comprehensive Technical Architecture & Complete Feature Specification
 
+> **Hackathon pitch document, not a description of the current app.** Where the two differ, the code and the
+> [README](README.md) are right. In particular:
+> - The "zero-knowledge" health pass (Feature 18), "certified" health report (Feature 19), lab booking and refills are
+>   demos. Nothing is verified or certified, and there are no partner labs or pharmacies.
+> - The emergency card needs a connection. It no longer saves a copy on the visitor's phone.
+> - Share links last 24 hours, 48 hours or 7 days, and show a snapshot. Visit notes are stored under the link, not in
+>   the patient's `encounters`.
+
 > **Project Name:** Segel (سجل)  
 > **Tagline:** One Patient-Owned Medical Record for Egypt  
 > **Target Track:** Healthcare (SDG 3 – Good Health & Well-being)  

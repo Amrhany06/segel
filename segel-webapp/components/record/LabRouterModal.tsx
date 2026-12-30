@@ -355,8 +355,8 @@ export function LabRouterModal({ isOpen, onClose, testCode = "hba1c", testName }
                         <Tag className="w-3.5 h-3.5" />
                         <span>
                           {isRTL
-                            ? `احجز بكود خصم سجل (${lab.discountPercent}%)`
-                            : `Book with Segel (${lab.discountPercent}% Discount)`}
+                            ? "جرّب الحجز (تجريبي)"
+                            : "Try booking (demo)"}
                         </span>
                       </button>
                     </div>

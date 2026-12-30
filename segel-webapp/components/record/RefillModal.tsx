@@ -131,7 +131,7 @@ export function RefillModal({ isOpen, onClose, medicationName = "Active Regimen"
                 </div>
                 <div className="text-xs text-muted-foreground flex justify-between">
                   <span>{isRTL ? "الخصم المطبق:" : "Applied Discount:"}</span>
-                  <span className="font-bold text-emerald-600">10% {isRTL ? "خصم سجل" : "Segel Benefit"}</span>
+                  <span className="font-bold text-emerald-600">10% {isRTL ? "(مثال)" : "(example)"}</span>
                 </div>
               </div>
 
