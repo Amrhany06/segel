@@ -1,130 +1,140 @@
-<div align="center">
+# Segel
 
-# 🩺 Segel (سجل)
-### One Patient-Owned Medical Record for Egypt
-**سجلك الطبي الموحد في جيبك — من الورق إلى المستقبل**
+A patient-owned health record for Egypt: photograph a paper prescription or lab sheet, review what the AI read, and carry one bilingual record between doctors.
 
-[![Live Web App](https://img.shields.io/badge/Live%20Demo-segel--webapp.vercel.app-0d6e6e?style=for-the-badge&logo=vercel)](https://segel-webapp.vercel.app)
-[![Built for IMPACT 2026](https://img.shields.io/badge/IMPACT%202026-Healthcare%20Track%20(SDG%203)-emerald?style=for-the-badge)](https://segel-webapp.vercel.app)
-[![Powered by Google](https://img.shields.io/badge/Powered%20by-Google%20Gemini%20%2B%20Firebase-4285F4?style=for-the-badge&logo=google)](https://segel-webapp.vercel.app)
+<a href="https://segel-webapp.vercel.app"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/theme/cover-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/theme/cover-light.png"><img src="docs/theme/cover-dark.png" alt="Three Segel screens on phones: reviewing what the AI read from a prescription, the medical timeline, and the emergency card" width="100%"></picture></a>
 
-<br/>
+<sub>The patient, doctors and records shown are sample data.</sub>
 
-<img src="assets/segel-logo.png" alt="Segel Logo" width="120" />
+<p>
+<a href="https://segel-webapp.vercel.app"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/theme/badge-live-demo-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/theme/badge-live-demo-light.svg"><img src="docs/theme/badge-live-demo-dark.svg" alt="Live demo"></picture></a>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/theme/badge-next-js-16-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/theme/badge-next-js-16-light.svg"><img src="docs/theme/badge-next-js-16-dark.svg" alt="Next.js 16"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/theme/badge-firebase-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/theme/badge-firebase-light.svg"><img src="docs/theme/badge-firebase-dark.svg" alt="Firebase"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/theme/badge-gemini-flash-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/theme/badge-gemini-flash-light.svg"><img src="docs/theme/badge-gemini-flash-dark.svg" alt="Gemini Flash"></picture>
+</p>
 
-<br/>
+Built by a team of 4 at **IMPACT ECU Hackathon 2026** (GDG on Campus ECU), Healthcare Track, where it placed **13th of 139 teams (top 10%)**.
 
-**Built with Next.js 16 (Turbopack) · React 19 · Tailwind CSS v4 · Google Gemini Flash · Firebase**
+## What it does
 
-</div>
+Most patients in Egypt carry their history as a folder of paper. Segel turns that paper into a structured record the patient owns.
 
----
+- **Capture and extract.** Patients photograph prescriptions and lab sheets. A server route sends the image to Gemini Flash and gets back structured JSON: medications with dose and frequency, lab values with reference ranges, diagnoses, and a confidence score per item.
+- **Human review before saving.** Nothing is written to the record until the patient checks each extracted item on a review screen that shows the model's confidence.
+- **Timeline, medications and labs.** A chronological record with filters, an active-medication list, and lab panels with trend charts.
+- **Drug-conflict detection.** A deterministic rules engine (no AI) flags risky class combinations such as antiplatelets with anticoagulants or NSAIDs with anticoagulants, duplicate drugs from the same class, and overdue routine rechecks. An over-the-counter checker tests common Egyptian pharmacy brands against the active prescriptions.
+- **Time-limited doctor access.** The patient creates a link that expires after 24 hours, 48 hours or 7 days. The doctor opens it in any browser, with no app to install. If the patient allows it, the doctor can also add visit notes, which are stored under the link and marked as unverified.
+- **Emergency card.** A public page at `/c/[cardId]`, opened from an NFC tag or QR code, opens without login. Each patient turns it on or off at sign-up and picks what it shows: blood type, allergies, conditions, critical medicines and contacts. It needs an internet connection.
+- **Bilingual.** Arabic and English, with right-to-left and left-to-right layouts.
 
-## 📌 Problem: The Egyptian "Plastic Folder" Crisis
-In Egypt, over **70% of outpatient care** takes place in independent private clinics with **zero electronic health record (EHR) interoperability**. Over **105 million citizens** must carry plastic bags or accordion folders filled with wrinkled paper prescriptions, thermal lab receipts, and scans between doctors.
+## How it works
 
-When a patient enters a new clinic or an emergency room, **their clinical history resets to zero**:
-- **Fatal Drug Interactions:** Doctors unknowingly prescribe contraindicated drugs (e.g. NSAIDs on top of ACE inhibitors causing acute kidney injury).
-- **Redundant Lab Spending:** Egyptian families waste billions of EGP repeating diagnostic tests done weeks prior.
-- **Emergency Blindspots:** During trauma accidents (The Golden Hour), paramedics have zero access to the patient's blood type, severe allergies, or chronic conditions.
+```mermaid
+flowchart LR
+    subgraph USERS["Who opens it"]
+        direction TB
+        P["Patient<br/>Arabic / English"]
+        DOC["Doctor<br/>expiring link /r/[grantId]"]
+        EMS["First responder<br/>NFC / QR card /c/[cardId]"]
+    end
+    subgraph APP["Next.js 16 app on Vercel"]
+        direction TB
+        UI["App Router pages<br/>rules engine and SHA-256<br/>run in the browser"]
+        API["/api/extract<br/>server route"]
+    end
+    subgraph CLOUD["Google services"]
+        direction TB
+        GEM["Gemini Flash<br/>document OCR"]
+        FB[("Firebase<br/>Auth + Firestore")]
+    end
 
----
+    P --> UI
+    DOC --> UI
+    EMS --> UI
+    UI -- "photo" --> API
+    API -- "image + prompt" --> GEM
+    UI -- "reviewed record" --> FB
 
-## 💡 Solution: "Seed Backward from Paper"
-Rather than waiting decades for top-down institutional software adoption across 100,000+ clinics, Segel inverts the paradigm:
-1. **Patient Sovereignty:** The medical record belongs to the citizen, not the hospital.
-2. **Multimodal AI OCR:** The patient snaps a photo of their physical paper prescription or lab sheet. **Google Gemini Flash** converts handwritten Arabic/English medical handwriting into structured, normalized medical entities.
-3. **Zero-App Doctor Access:** The patient shares a link or QR code that expires after 24 hours, 48 hours or 7 days. The doctor opens it in any browser to read a snapshot of the record and, if the patient allows it, add visit notes.
-4. **Universal Emergency Card:** Contactless NFC cards and QR passes (`/c/[cardId]`) allow first responders to read life-critical allergies and blood groups in 2 seconds without login.
-5. **Health Pass (concept demo):** Shows how a patient could prove one health fact without sharing the whole record. It checks nothing yet, and the app says so.
-
----
-
-## 🚀 Key Features
-
-- **📸 Multimodal Document Capture (`/capture`):** Multi-photo capture with client-side image compression and Google Gemini multimodal clinical parsing.
-- **🔍 Human-in-the-Loop Review (`/review/[batchId]`):** Visual confidence badging where patients inspect and confirm extracted data before writing to Firestore.
-- **📅 Longitudinal Health Timeline (`/timeline`):** Chronological medical history with category filters (Prescriptions, Labs, Diagnoses) and original document viewers.
-- **💊 Active Medication Regimen (`/medications`):** Highlights generic active pharmaceutical ingredients and tracks adherence.
-- **⚠️ Over-the-Counter (OTC) Safety Checker:** Evaluates popular Egyptian pharmacy drugs (Voltaren, Panadol Extra, Cataflam) against active prescriptions to prevent organ toxicity.
-- **🧪 Lab Results (`/labs`):** Groups lab results into trends with reference ranges. The lab price comparison and booking screen is a demo with example labs and prices.
-- **🚨 Real-Time Conflict Detection Engine (`/alerts`):** Automated detection of drug-drug interactions, duplicate beta-blockers, and overdue diabetic rechecks.
-- **🆘 Emergency Medical Card (`/c/[cardId]`):** Public page, no login, showing only the fields the patient chose (blood type, allergies, conditions, contacts), with one-tap 123 ambulance calling. Needs an internet connection.
-- **👨‍⚕️ Clinician Doctor Access Portal (`/r/[grantId]`):** Temporary browser interface with active countdown timers and an in-encounter clinical consultation writer.
-- **🔒 Health Pass, concept demo (`/share`, `/verify/[proofId]`):** The QR code opens a page that states the pass is a demo and proves nothing.
-- **📄 Health Summary, demo (`HealthReportModal`):** Printable summary of what the patient has recorded. Not an official or certified document.
-- **🌐 Dual-Language Engine:** Instant Modern Standard Arabic (العربية) and English with native bidirectional RTL/LTR layout switching.
-
----
-
-## 🛠️ Complete Technology Stack
-
-| Layer | Technology | Version | Purpose |
-|---|---|---|---|
-| **Framework** | **Next.js** | `16.3.4` | App Router, Turbopack, React Server Components, API Route Handlers |
-| **Frontend** | **React** | `19.2.8` | Concurrent rendering, client action transitions, and state hooks |
-| **Styling** | **Tailwind CSS** | `v4.x` | Native CSS variables, container queries, dark/light theme |
-| **Artificial Intelligence** | **Google Gemini Flash** | `1.5 / 2.5` | Multimodal medical OCR & bilingual clinical entity extraction |
-| **Auth & Identity** | **Firebase Auth** | `12.18.0` | Egyptian phone SMS OTP (+20) with invisible reCAPTCHA Enterprise |
-| **Database** | **Cloud Firestore** | `12.18.0` | Real-time NoSQL document-subcollection database with strict security rules |
-| **Data Visualization** | **Recharts** | `3.10.1` | Biometric progression curves for longitudinal lab monitoring |
-| **QR Code Engine** | **qrcode.react** | `4.2.0` | Dynamic vector QR generation for doctor access and the health pass demo |
-| **Cryptography** | **Web Crypto API** | *Native* | Salted SHA-256 National ID hashing |
-| **Hardware** | **NFC NTAG213 / NTAG215** | *13.56 MHz* | Contactless emergency cards and wristbands linked to `/c/[cardId]` |
-| **Edge Hosting** | **Vercel** | *Production* | Serverless execution, edge CDN caching at `https://segel-webapp.vercel.app` |
-
----
-
-## 📂 Repository Structure
-
-```
-├── assets/                         # Brand emblems & official logos
-├── index.html                      # Marketing landing page & project manifesto
-├── scripts/                        # Landing page interactions & animations
-├── styles/                         # Landing page design tokens & stylesheets
-├── SEGEL_FULL_PROJECT_BREAKDOWN.md # Exhaustive technical architecture specification
-└── segel-webapp/                   # Full-Stack Next.js 16 Progressive Web App
-    ├── app/                        # 15 static and dynamic App Router routes
-    │   ├── (auth)/                 # Login (Phone OTP + Email) & Onboarding
-    │   ├── (patient)/              # Timeline, Medications, Labs, Capture, Share, Settings
-    │   ├── api/extract/            # Google Gemini AI extraction endpoint
-    │   ├── c/[cardId]/             # Public Zero-Auth Emergency Card
-    │   ├── r/[grantId]/            # Doctor Access View & Encounter Writer
-    │   └── verify/[proofId]/       # Health pass demo page
-    ├── components/                 # Modals, drawers, and UI primitives
-    ├── lib/                        # AI, Firebase, i18n, Crypto, and Clinical Rules
-    └── public/                     # Icons, PWA manifest, and production assets
+    classDef core fill:#172419,stroke:#D0643F,color:#F2EAD3
+    classDef accent fill:#D0643F,stroke:#F2EAD3,color:#000000
+    classDef ext fill:#F2EAD6,stroke:#8C6400,color:#1C2A18
+    class UI,FB core
+    class API accent
+    class P,DOC,EMS,GEM ext
+    style USERS fill:none,stroke:#A79F88,stroke-dasharray:4 3
+    style APP fill:none,stroke:#A79F88
+    style CLOUD fill:none,stroke:#A79F88,stroke-dasharray:4 3
 ```
 
----
+- **Extraction.** The browser resizes the photo on a canvas, then posts it to `/api/extract`. The route keeps the Gemini key on the server, asks for strict JSON, and starts the next model in its list if the first is slow or fails.
+- **Privacy on the client.** The national ID is hashed in the browser with salted SHA-256 (Web Crypto API) and only the hash and the last four digits are stored. Firestore rules let only the patient read or write their own record. Hiding a detail from the emergency card also removes it from the public copy.
+- **Data.** Each patient's record lives under `patients/{uid}` in Firestore, with sub-collections for documents, prescriptions, labs, diagnoses and alerts. Doctor links (with their visit notes) and emergency cards are separate collections keyed by unguessable ids.
 
-## ⚡ Quickstart & Local Setup
+## Results
+
+- **IMPACT ECU Hackathon 2026, Healthcare Track:** 13th of 139 teams (top 10%).
+- **Build:** `npm run build` compiles 18 App Router routes (Next.js 16.3.4, Turbopack), checked on this branch.
+- **Tests:** 16 Firestore rules tests and 5 medicine-checker tests pass.
+
+## Tech stack
+
+| Area | Tools |
+|---|---|
+| App | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
+| AI | Google Gemini Flash, called from a Next.js route handler |
+| Backend | Firebase Authentication (phone OTP, email, Google), Cloud Firestore, Firestore security rules |
+| Client | Web Crypto API, Recharts, qrcode.react, browser-image-compression |
+| Hosting | Vercel |
+
+## Getting started
+
+You need Node.js 22 and a Firebase project with Authentication and Firestore turned on, plus a Gemini API key for extraction.
 
 ```bash
-# Clone the repository
 git clone https://github.com/Amrhany06/segel.git
 cd segel/segel-webapp
-
-# Install dependencies
-npm install
-
-# Configure environment variables
-cp .env.example .env.local
-# Add your Firebase and Gemini API keys in .env.local
-
-# Start the development server
-npm run dev
+npm ci
+cp .env.example .env.local   # then fill in your Firebase config and GEMINI_API_KEY
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+For a production build, run `npm run build`. The [app README](segel-webapp/README.md) covers the tests and how to run everything on local Firebase emulators with made-up data.
 
----
+## Project structure
 
-## 👥 Team Segel
-- **Amr Hany**
-- **Moaaz**
-- **Zeyad**
-- **Kareem**
+```
+segel/
+├── segel-webapp/              Next.js app (the product)
+│   ├── app/
+│   │   ├── (auth)/            login and onboarding
+│   │   ├── (patient)/         timeline, capture, review, medications, labs, alerts, share, settings
+│   │   ├── api/extract/       Gemini extraction route
+│   │   ├── c/[cardId]/        public emergency card
+│   │   ├── r/[grantId]/       doctor access page
+│   │   └── verify/[proofId]/  health pass demo
+│   ├── components/record/     modals and drawers for the record screens
+│   ├── lib/                   ai, auth, crypto, i18n, rules, Firestore helpers
+│   ├── tests/                 Firestore rules and medicine-checker tests
+│   └── firestore.rules        Firestore security rules
+├── docs/                      project status
+├── index.html, styles/, scripts/, assets/
+│                              static proposal site
+└── *.md, Segel_Proposal_v2_2.pdf
+                               hackathon proposal and design notes
+```
 
-*Built for IMPACT 2026 · GDG on Campus ECU · Healthcare Track (SDG 3)*  
-*Segel never gives medical advice. اتأكد من الدكتور.*
+## Team
+
+Segel was built by a team of 4 at IMPACT ECU Hackathon 2026: **Amr Hany** (team lead and head developer), Moaaz, Zeyad and Kareem.
+
+## License
+
+No license file yet, so all rights are reserved.
+
+## Notes
+
+- The health pass (`/verify`), lab booking, medicine refill and health summary are demos, and the screens say so. They are not connected to any lab, pharmacy or authority.
+- Segel does not give medical advice. Its alerts are prompts to check with a doctor, not diagnoses.
+- This is a hackathon project. Use test data only.
+
+<a href="https://github.com/Amrhany06"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/theme/footer-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/theme/footer-light.svg"><img src="docs/theme/footer-dark.svg" alt="More projects by Amr Hany"></picture></a>
