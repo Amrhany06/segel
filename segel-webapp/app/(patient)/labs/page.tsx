@@ -36,117 +36,6 @@ function parsRefRange(range: string): { min: number; max: number } | null {
   return { min: parseFloat(match[1]), max: parseFloat(match[2]) };
 }
 
-const SAMPLE_LABS: LabItem[] = [
-  {
-    id: "sample-hba1c-1",
-    testName: "HbA1c (Glycated Hemoglobin)",
-    testCode: "hba1c",
-    date: "2024-03-12",
-    value: 8.1,
-    valueText: "8.1 %",
-    unit: "%",
-    referenceRange: "4.5 - 6.5",
-    flag: "abnormal",
-    confidence: 0.98,
-  },
-  {
-    id: "sample-hba1c-2",
-    testName: "HbA1c (Glycated Hemoglobin)",
-    testCode: "hba1c",
-    date: "2024-07-15",
-    value: 7.4,
-    valueText: "7.4 %",
-    unit: "%",
-    referenceRange: "4.5 - 6.5",
-    flag: "abnormal",
-    confidence: 0.99,
-  },
-  {
-    id: "sample-hba1c-3",
-    testName: "HbA1c (Glycated Hemoglobin)",
-    testCode: "hba1c",
-    date: "2024-11-20",
-    value: 6.8,
-    valueText: "6.8 %",
-    unit: "%",
-    referenceRange: "4.5 - 6.5",
-    flag: "normal",
-    confidence: 0.99,
-  },
-  {
-    id: "sample-creat-1",
-    testName: "Serum Creatinine",
-    testCode: "creatinine",
-    date: "2024-03-12",
-    value: 1.1,
-    valueText: "1.1 mg/dL",
-    unit: "mg/dL",
-    referenceRange: "0.6 - 1.2",
-    flag: "normal",
-    confidence: 0.96,
-  },
-  {
-    id: "sample-creat-2",
-    testName: "Serum Creatinine",
-    testCode: "creatinine",
-    date: "2024-11-20",
-    value: 0.9,
-    valueText: "0.9 mg/dL",
-    unit: "mg/dL",
-    referenceRange: "0.6 - 1.2",
-    flag: "normal",
-    confidence: 0.97,
-  },
-  {
-    id: "sample-ldl-1",
-    testName: "LDL Cholesterol",
-    testCode: "ldl",
-    date: "2024-03-12",
-    value: 145,
-    valueText: "145 mg/dL",
-    unit: "mg/dL",
-    referenceRange: "0 - 100",
-    flag: "abnormal",
-    confidence: 0.95,
-  },
-  {
-    id: "sample-ldl-2",
-    testName: "LDL Cholesterol",
-    testCode: "ldl",
-    date: "2024-11-20",
-    value: 112,
-    valueText: "112 mg/dL",
-    unit: "mg/dL",
-    referenceRange: "0 - 100",
-    flag: "normal",
-    confidence: 0.97,
-  },
-  {
-    id: "sample-cbc-1",
-    testName: "Hemoglobin (CBC)",
-    testCode: "cbc",
-    date: "2024-03-12",
-    value: 12.8,
-    valueText: "12.8 g/dL",
-    unit: "g/dL",
-    referenceRange: "12.0 - 16.0",
-    flag: "normal",
-    confidence: 0.98,
-  },
-  {
-    id: "sample-cbc-2",
-    testName: "Hemoglobin (CBC)",
-    testCode: "cbc",
-    date: "2024-11-20",
-    value: 13.5,
-    valueText: "13.5 g/dL",
-    unit: "g/dL",
-    referenceRange: "12.0 - 16.0",
-    flag: "normal",
-    confidence: 0.99,
-  },
-];
-
 export default function LabsPage() {
   const { t, isRTL } = useLang();
   const [labs, setLabs] = useState<LabItem[]>([]);
@@ -181,10 +70,8 @@ export default function LabsPage() {
     };
   }, []);
 
-  const effectiveLabs = labs.length > 0 ? labs : SAMPLE_LABS;
-
   // Group lab results by testCode for sparklines
-  const grouped = effectiveLabs.reduce<Record<string, GroupedLab>>((acc, lab) => {
+  const grouped = labs.reduce<Record<string, GroupedLab>>((acc, lab) => {
     const key = lab.testCode || lab.testName.toLowerCase().replace(/\s+/g, "_");
     if (!acc[key]) {
       acc[key] = { testCode: key, testName: lab.testName, unit: lab.unit, referenceRange: lab.referenceRange, results: [], latestFlag: lab.flag };
@@ -299,7 +186,7 @@ export default function LabsPage() {
                     className="text-xs font-bold text-primary hover:bg-primary/20 transition-all flex items-center gap-1.5 bg-primary/10 px-3 py-1.5 rounded-xl border border-primary/25 shadow-2xs"
                   >
                     <Tag className="w-3 h-3" />
-                    <span>{isRTL ? "اختيار المعمل الشريك" : "Choose Affiliated Lab"}</span>
+                    <span>{isRTL ? "قارن المعامل (تجريبي)" : "Compare labs (demo)"}</span>
                   </button>
                 </div>
               </div>

@@ -172,7 +172,8 @@ describe("visit notes on a share link", () => {
   });
 
   test("malformed notes are rejected", async () => {
-    const { notes: _omitted, ...incomplete } = note();
+    const incomplete = note();
+    delete incomplete.notes;
     await assertFails(addDoc(notes(anon, "write"), incomplete));
     await assertFails(addDoc(notes(anon, "write"), note({ doctorName: "Dr. Fake" })));
     await assertFails(addDoc(notes(anon, "write"), note({ diagnosis: 42 })));

@@ -2,20 +2,11 @@
 
 import { useState, useEffect } from "react";
 import { auth, db } from "@/lib/firebase";
-import {
-  collection,
-  onSnapshot,
-  doc,
-  updateDoc,
-  addDoc,
-  getDocs,
-  serverTimestamp,
-} from "firebase/firestore";
-import { detectConflicts } from "@/lib/rules/conflictDetection";
+import { collection, onSnapshot, doc, updateDoc } from "firebase/firestore";
+import { syncAlerts } from "@/lib/rules/syncAlerts";
 import { useLang } from "@/lib/i18n/LangProvider";
 import { AlertTriangle, Info, Check, Loader2, TestTube2, X, Bell } from "lucide-react";
 import { LabRouterModal } from "@/components/record/LabRouterModal";
-import type { Prescription, LabResult } from "@/lib/types";
 
 interface AlertItem {
   id: string;
@@ -62,24 +53,7 @@ export function AlertsPanel({ isOpen, onClose }: AlertsPanelProps) {
   const runDetection = async (uid: string) => {
     setSyncing(true);
     try {
-      const [rxSnap, labSnap, alertSnap] = await Promise.all([
-        getDocs(collection(db, "patients", uid, "prescriptions")),
-        getDocs(collection(db, "patients", uid, "labResults")),
-        getDocs(collection(db, "patients", uid, "alerts")),
-      ]);
-      const prescriptions = rxSnap.docs.map((d) => ({ id: d.id, ...d.data() } as Prescription));
-      const labResults = labSnap.docs.map((d) => ({ id: d.id, ...d.data() } as LabResult));
-      const existingRuleIds = new Set(alertSnap.docs.map((d) => d.data().ruleId as string));
-      const generated = detectConflicts(prescriptions, labResults);
-      for (const alert of generated) {
-        if (!existingRuleIds.has(alert.ruleId)) {
-          await addDoc(collection(db, "patients", uid, "alerts"), {
-            ...alert,
-            createdAt: serverTimestamp(),
-            recordVersionAtCreation: 1,
-          });
-        }
-      }
+      await syncAlerts(uid);
     } catch (err) {
       console.error("Conflict detection failed:", err);
     } finally {

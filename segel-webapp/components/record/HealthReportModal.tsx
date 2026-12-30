@@ -75,7 +75,7 @@ export function HealthReportModal({ isOpen, onClose }: HealthReportModalProps) {
   const customConditions = ((data?.profile.conditions as string[] | undefined) ?? []).filter((c) => !diagnosed.has(c));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-2 sm:p-6 overflow-y-auto animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm p-2 sm:p-6 overflow-y-auto animate-in fade-in duration-200">
       <div className="w-full max-w-2xl bg-card border border-border rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[95vh]">
         {/* Modal Top Bar */}
         <div className="p-4 border-b border-border flex items-center justify-between bg-muted/30">

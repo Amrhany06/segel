@@ -118,9 +118,6 @@ export default function MedicationsPage() {
                 <span className="font-bold text-foreground text-sm">
                   {isRTL ? "اسأل قبل ما تشتري (OTC)" : "Ask Before You Buy (OTC)"}
                 </span>
-                <span className="text-[10px] bg-primary text-primary-foreground font-bold px-2 py-0.5 rounded-full">
-                  {isRTL ? "فحص" : "Check"}
-                </span>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {isRTL ? "افحص أي مسكن أو دواء برد مع أدويتك الحالية" : "Check cold meds & pain relievers against your prescriptions"}

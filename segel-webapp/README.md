@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Segel web app
 
-## Getting Started
+Next.js app for a patient-owned medical record. The project overview is in the [main README](../README.md).
 
-First, run the development server:
+## Run it
 
 ```bash
+npm ci
+cp .env.example .env.local   # then fill in the Firebase and Gemini keys
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Check it
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run lint
+npm run typecheck
+npm test              # medicine checker
+npm run test:rules    # Firestore rules, in the emulator
+npm run build
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`test:rules` needs Java and the Firebase CLI (`npm i -g firebase-tools`). If the emulator stops with
+"Unable to establish loopback connection" on Windows, set this first:
 
-## Learn More
+```powershell
+$env:JAVA_TOOL_OPTIONS = "-Djdk.net.unixdomain.tmpdir=C:/Users/Public"
+```
 
-To learn more about Next.js, take a look at the following resources:
+To use the app without touching real data, set `NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-segel` and
+`NEXT_PUBLIC_USE_EMULATORS=true` in `.env.local`, then run
+`firebase emulators:start --only auth,firestore --project demo-segel`. The switch only works on localhost.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Access rules
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+`firestore.rules` is the only thing protecting patient data, so run `npm run test:rules` before deploying it.
 
-## Deploy on Vercel
+- Only the patient can read or write `patients/{uid}` and everything under it.
+- `/c/[cardId]` reads one public emergency card by id. Cards cannot be listed, and a disabled card is hidden.
+- `/r/[grantId]` reads a snapshot stored in the share link until the link expires or is revoked.
+  A read-write link can also add visit notes under that link. The writer is not signed in, so notes are unverified.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Demo features
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The health pass (`/verify`), lab booking, medicine refill and health summary are demos. They are not connected to
+any lab, pharmacy or authority, and the screens say so. Keep those labels until the real service exists.
