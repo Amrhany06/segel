@@ -1,127 +1,138 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, ImageIcon, X, ChevronRight, Loader2 } from "lucide-react";
 import { extractFromImage } from "@/lib/ai/extract";
+import type { ExtractionResult } from "@/lib/types";
 
-type PhotoState = "idle" | "uploading" | "reading" | "done" | "failed";
+type PhotoState = "idle" | "reading" | "done" | "failed";
 
 export interface CapturedPhoto {
   id: string;
   file: File;
   preview: string;
   state: PhotoState;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  extractionResult?: any;
+  error?: string;
+  extractionResult?: ExtractionResult;
 }
+
+// How many photos are sent to the AI at the same time.
+const CONCURRENCY = 3;
+
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 export default function CapturePage() {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [photos, setPhotos] = useState<CapturedPhoto[]>([]);
   const [processingAll, setProcessingAll] = useState(false);
-  const [reviewBatchId, setReviewBatchId] = useState<string | null>(null);
+  const photosRef = useRef<CapturedPhoto[]>([]);
+  const abortRef = useRef<AbortController | null>(null);
 
-  // Clean up all stale batch keys from previous uploads on mount
+  useEffect(() => {
+    photosRef.current = photos;
+  }, [photos]);
+
+  // On mount: clear stale batches. On unmount: cancel in-flight requests, free previews.
   useEffect(() => {
     const keysToRemove: string[] = [];
     for (let i = 0; i < sessionStorage.length; i++) {
       const key = sessionStorage.key(i);
-      if (key && key.startsWith("segel_batch_")) {
-        keysToRemove.push(key);
-      }
+      if (key && key.startsWith("segel_batch_")) keysToRemove.push(key);
     }
     keysToRemove.forEach((key) => sessionStorage.removeItem(key));
+    return () => {
+      abortRef.current?.abort();
+      photosRef.current.forEach((p) => URL.revokeObjectURL(p.preview));
+    };
   }, []);
 
-  const addFiles = async (files: FileList) => {
-    const newPhotos: CapturedPhoto[] = Array.from(files).map((file) => ({
-      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-      file,
-      preview: URL.createObjectURL(file),
-      state: "idle",
-    }));
+  const patch = (id: string, update: Partial<CapturedPhoto>) =>
+    setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, ...update } : p)));
+
+  const addFiles = (files: FileList) => {
+    const newPhotos: CapturedPhoto[] = Array.from(files)
+      .filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name))
+      .map((file) => ({ id: newId(), file, preview: URL.createObjectURL(file), state: "idle" }));
     setPhotos((prev) => [...prev, ...newPhotos]);
-    setReviewBatchId(null);
   };
 
   const removePhoto = (id: string) => {
-    setPhotos((prev) => prev.filter((p) => p.id !== id));
+    setPhotos((prev) => {
+      const target = prev.find((p) => p.id === id);
+      if (target) URL.revokeObjectURL(target.preview);
+      return prev.filter((p) => p.id !== id);
+    });
   };
 
-  const processAll = async () => {
-    if (photos.length === 0) return;
-    setProcessingAll(true);
-
-    const updatedPhotos = [...photos];
-
-    for (let i = 0; i < updatedPhotos.length; i++) {
-      const photo = updatedPhotos[i];
-      if (photo.state === "done") continue;
-
-      try {
-        setPhotos((prev) => prev.map((p) => (p.id === photo.id ? { ...p, state: "reading" } : p)));
-        const result = await extractFromImage(photo.file);
-
-        // Mark Done
-        updatedPhotos[i].extractionResult = result;
-        updatedPhotos[i].state = "done";
-        setPhotos((prev) => prev.map((p) => (p.id === photo.id ? { ...p, state: "done", extractionResult: result } : p)));
-      } catch (err) {
-        console.error("Failed to process image:", err);
-        setPhotos((prev) => prev.map((p) => (p.id === photo.id ? { ...p, state: "failed" } : p)));
-      }
+  const extractOne = useCallback(async (photo: CapturedPhoto, signal: AbortSignal) => {
+    patch(photo.id, { state: "reading", error: undefined });
+    try {
+      const result = await extractFromImage(photo.file, signal);
+      patch(photo.id, { state: "done", extractionResult: result });
+      return { ...photo, state: "done" as const, extractionResult: result };
+    } catch (err) {
+      if (signal.aborted) return photo;
+      const error = err instanceof Error ? err.message : "Failed";
+      console.error("Failed to process image:", err);
+      patch(photo.id, { state: "failed", error });
+      return { ...photo, state: "failed" as const, error };
     }
+  }, []);
 
-    setProcessingAll(false);
-
-    // If all succeeded, persist extraction JSON only (File objects cannot be serialized)
-    // and route to a unique review URL — never reuse a shared batch id.
-    if (updatedPhotos.every((p) => p.state === "done")) {
-      const batchId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-      const payload = updatedPhotos.map((p) => ({
-        id: p.id,
-        state: p.state,
-        extractionResult: p.extractionResult,
-      }));
-      sessionStorage.setItem(`segel_batch_${batchId}`, JSON.stringify(payload));
-      setReviewBatchId(batchId);
-      router.push(`/review/${batchId}`);
-    }
-  };
-
-  const goToReview = () => {
-    if (reviewBatchId) {
-      router.push(`/review/${reviewBatchId}`);
-      return;
-    }
-    const ready = photos.filter((p) => p.state === "done" && p.extractionResult);
-    if (ready.length === 0) return;
-    const batchId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const openReview = (ready: CapturedPhoto[]) => {
+    const withData = ready.filter((p) => p.state === "done" && p.extractionResult);
+    if (withData.length === 0) return;
+    const batchId = newId();
     sessionStorage.setItem(
       `segel_batch_${batchId}`,
-      JSON.stringify(ready.map((p) => ({ id: p.id, state: p.state, extractionResult: p.extractionResult })))
+      JSON.stringify(withData.map((p) => ({ id: p.id, state: p.state, extractionResult: p.extractionResult })))
     );
-    setReviewBatchId(batchId);
     router.push(`/review/${batchId}`);
   };
 
-  const retrySinglePhoto = async (id: string) => {
-    const photo = photos.find((p) => p.id === id);
-    if (!photo) return;
-    setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, state: "reading" } : p)));
-    try {
-      const result = await extractFromImage(photo.file);
-      setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, state: "done", extractionResult: result } : p)));
-    } catch (err) {
-      console.error("Retry failed:", err);
-      setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, state: "failed" } : p)));
-    }
+  const processAll = async () => {
+    const queue = photosRef.current.filter((p) => p.state === "idle" || p.state === "failed");
+    if (queue.length === 0 || processingAll) return;
+    setProcessingAll(true);
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+
+    // Small worker pool: up to CONCURRENCY photos are read in parallel.
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < queue.length && !ctrl.signal.aborted) {
+        const photo = queue[cursor++];
+        await extractOne(photo, ctrl.signal);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
+
+    setProcessingAll(false);
+    if (ctrl.signal.aborted) return;
+
+    // Wait one tick so photosRef reflects the final states, then auto-open review if all succeeded.
+    await new Promise((r) => setTimeout(r, 0));
+    const latest = photosRef.current;
+    if (latest.length > 0 && latest.every((p) => p.state === "done")) openReview(latest);
   };
 
+  const retrySinglePhoto = async (id: string) => {
+    const photo = photosRef.current.find((p) => p.id === id);
+    if (!photo || processingAll) return;
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    await extractOne(photo, ctrl.signal);
+  };
+
+  const goToReview = () => openReview(photosRef.current);
+
   const hasFailed = photos.some((p) => p.state === "failed");
+  const isReading = photos.some((p) => p.state === "reading");
+  const pendingCount = photos.filter((p) => p.state === "idle").length;
   const completedCount = photos.filter((p) => p.state === "done").length;
+  const toProcess = pendingCount + photos.filter((p) => p.state === "failed").length;
   const allDone = photos.length > 0 && photos.every((p) => p.state === "done");
 
   return (
@@ -169,16 +180,10 @@ export default function CapturePage() {
                 {/* State overlay */}
                 <div className={`absolute inset-0 flex items-center justify-center transition-opacity ${photo.state === "idle" ? "opacity-0" : "opacity-100"}`}>
                   <div className="bg-black/60 rounded-xl w-full h-full flex flex-col items-center justify-center gap-2 p-2 text-center">
-                    {photo.state === "uploading" && (
-                      <>
-                        <Loader2 className="w-8 h-8 text-white animate-spin" />
-                        <p className="text-white text-xs font-medium">Optimizing...</p>
-                      </>
-                    )}
                     {photo.state === "reading" && (
                       <>
                         <Loader2 className="w-8 h-8 text-teal-300 animate-spin" />
-                        <p className="text-white text-xs font-medium">Gemini Reading...</p>
+                        <p className="text-white text-xs font-medium">Reading document...</p>
                       </>
                     )}
                     {photo.state === "done" && (
@@ -186,7 +191,9 @@ export default function CapturePage() {
                         <div className="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center">
                           <span className="text-white text-xl font-bold">✓</span>
                         </div>
-                        <p className="text-white text-xs font-medium">Extracted</p>
+                        <p className="text-white text-xs font-medium">
+                          Extracted · {photo.extractionResult?.medications.length ?? 0} meds
+                        </p>
                       </>
                     )}
                     {photo.state === "failed" && (
@@ -195,6 +202,7 @@ export default function CapturePage() {
                           <span className="text-white text-xl font-bold">✗</span>
                         </div>
                         <p className="text-white text-xs font-bold">Failed</p>
+                        {photo.error && <p className="text-white/80 text-[10px] leading-tight line-clamp-3">{photo.error}</p>}
                         <span className="text-[11px] bg-white/20 hover:bg-white/30 text-white px-2.5 py-1 rounded-full font-medium">
                           Tap to retry ↺
                         </span>
@@ -259,16 +267,21 @@ export default function CapturePage() {
           >
             Review & Save →
           </button>
-        ) : hasFailed ? (
+        ) : (
           <div className="flex gap-2">
             <button
               onClick={processAll}
-              disabled={processingAll}
-              className="flex-1 bg-primary text-primary-foreground py-4 rounded-xl font-semibold text-base disabled:opacity-60 hover:bg-primary/90 transition-colors"
+              disabled={processingAll || isReading || (pendingCount === 0 && !hasFailed)}
+              className="flex-1 bg-primary text-primary-foreground py-4 rounded-xl font-semibold text-base disabled:opacity-60 hover:bg-primary/90 transition-colors flex items-center justify-center gap-2"
             >
-              {processingAll ? "Retrying..." : "Retry Failed"}
+              {(processingAll || isReading) && <Loader2 className="w-5 h-5 animate-spin" />}
+              {processingAll || isReading
+                ? `Reading ${completedCount}/${photos.length}...`
+                : hasFailed && pendingCount === 0
+                  ? "Retry Failed"
+                  : `Process ${toProcess} ${toProcess === 1 ? "Document" : "Documents"}`}
             </button>
-            {completedCount > 0 && (
+            {completedCount > 0 && !processingAll && !isReading && (
               <button
                 onClick={goToReview}
                 className="flex-1 bg-emerald-600 text-white py-4 rounded-xl font-semibold text-base hover:bg-emerald-700 transition-colors"
@@ -277,14 +290,6 @@ export default function CapturePage() {
               </button>
             )}
           </div>
-        ) : (
-          <button
-            onClick={processAll}
-            disabled={processingAll || photos.some((p) => p.state !== "idle")}
-            className="w-full bg-primary text-primary-foreground py-4 rounded-xl font-semibold text-lg disabled:opacity-60 hover:bg-primary/90 transition-colors"
-          >
-            {processingAll ? "Gemini Processing..." : `Process ${photos.length} ${photos.length === 1 ? "Document" : "Documents"}`}
-          </button>
         )}
       </div>
     </div>

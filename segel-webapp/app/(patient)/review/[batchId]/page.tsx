@@ -3,113 +3,58 @@
 import { useState, useEffect, use } from "react";
 import { useRouter } from "next/navigation";
 import { auth, db } from "@/lib/firebase";
-import { collection, addDoc, doc, updateDoc, increment, serverTimestamp } from "firebase/firestore";
+import { collection, doc, writeBatch, increment, serverTimestamp } from "firebase/firestore";
 import { useLang } from "@/lib/i18n/LangProvider";
-import { ChevronRight, AlertCircle, CheckCircle2 } from "lucide-react";
-import type { ExtractionResult } from "@/lib/types";
+import { ChevronRight, AlertCircle, CheckCircle2, Pencil, Trash2, Check } from "lucide-react";
+import { normalizeExtraction } from "@/lib/ai/normalize";
+import type { ExtractionResult, ExtractedMedication } from "@/lib/types";
+
+const LOW = 0.6;
 
 function ConfidenceBadge({ confidence }: { confidence: number }) {
   const pct = Math.round(confidence * 100);
-  if (confidence >= 0.6)
-    return <span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">{pct}%</span>;
-  return <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-semibold">⚠ {pct}%</span>;
+  if (confidence >= LOW)
+    return <span className="shrink-0 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">{pct}%</span>;
+  return <span className="shrink-0 text-xs text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-semibold">⚠ {pct}%</span>;
 }
 
-interface MergedBatchResult {
-  merged: ExtractionResult;
-  items: ExtractionResult[];
+function loadBatch(batchId: string): ExtractionResult[] {
+  const raw = sessionStorage.getItem(`segel_batch_${batchId}`);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((p: { extractionResult?: unknown }) => p?.extractionResult)
+      .filter(Boolean)
+      .map((r: unknown) => normalizeExtraction(r));
+  } catch (e) {
+    console.error("Failed to parse batch JSON:", e);
+    return [];
+  }
 }
 
-interface EnrichedMedication {
-  drug_name: string;
-  generic_name_guess: string;
-  dose: string;
-  frequency: string;
-  route: string;
-  course_length_days: number | null;
-  confidence: number;
-  prescribedBy?: string | null;
-}
-
-function mergeBatch(batch: unknown): MergedBatchResult | null {
-  if (!Array.isArray(batch) || batch.length === 0) return null;
-  const results = batch
-    .map((p: { extractionResult?: ExtractionResult }) => p.extractionResult)
-    .filter((r): r is ExtractionResult => !!r);
-  if (results.length === 0) return null;
-
-  const first = results[0];
-
-  // Enrich medications, labs, diagnoses with their source doctor
-  const allMeds: EnrichedMedication[] = results.flatMap((r) =>
-    (r.medications ?? []).map((m) => ({
-      ...m,
-      prescribedBy: r.issuer?.doctor_name ?? null,
-    }))
-  );
-
-  const allLabs = results.flatMap((r) => r.lab_results ?? []);
-  const allDiags = results.flatMap((r) => r.diagnosis_mentions ?? []);
-  const allScans = results.flatMap((r) => r.scan_findings ?? []);
-  const allIllegible = results.flatMap((r) => r.illegible_regions ?? []);
-  const minConfidence = Math.min(...results.map((r) => r.overall_confidence ?? 1));
-
-  const merged: ExtractionResult = {
-    ...first,
-    overall_confidence: minConfidence,
-    medications: allMeds as unknown as typeof first.medications,
-    lab_results: allLabs,
-    diagnosis_mentions: allDiags,
-    scan_findings: allScans,
-    illegible_regions: allIllegible,
-  };
-
-  return { merged, items: results };
-}
+const label = (t?: string | null) => (t || "document").replace(/_/g, " ");
 
 export default function ReviewPage({ params }: { params: Promise<{ batchId: string }> }) {
   const { t } = useLang();
   const router = useRouter();
   const { batchId } = use(params);
 
-  const [extraction, setExtraction] = useState<ExtractionResult | null>(null);
-  const [batchItems, setBatchItems] = useState<ExtractionResult[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState<ExtractionResult[] | null>(null);
   const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
+  const [edited, setEdited] = useState<Record<string, boolean>>({});
+  const [editing, setEditing] = useState<string | null>(null);
   const [committing, setCommitting] = useState(false);
   const [commitError, setCommitError] = useState("");
 
   useEffect(() => {
-    if (!batchId) return;
-    
-    // Read the exact batch written during capture
-    const raw = sessionStorage.getItem(`segel_batch_${batchId}`);
-
-    if (!raw) {
-      setExtraction(null);
-      setBatchItems([]);
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const mergedRes = mergeBatch(JSON.parse(raw));
-      if (mergedRes) {
-        setExtraction(mergedRes.merged);
-        setBatchItems(mergedRes.items);
-      } else {
-        setExtraction(null);
-        setBatchItems([]);
-      }
-    } catch (e) {
-      console.error("Failed to parse batch JSON:", e);
-      setExtraction(null);
-      setBatchItems([]);
-    }
-    setLoading(false);
+    // sessionStorage only exists in the browser, so this has to run after mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setItems(batchId ? loadBatch(batchId) : []);
   }, [batchId]);
 
-  if (loading) {
+  if (items === null) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="w-10 h-10 rounded-full border-4 border-primary border-t-transparent animate-spin" />
@@ -117,7 +62,7 @@ export default function ReviewPage({ params }: { params: Promise<{ batchId: stri
     );
   }
 
-  if (!extraction) {
+  if (items.length === 0) {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center px-6 text-center">
         <p className="text-4xl mb-4">❌</p>
@@ -130,33 +75,63 @@ export default function ReviewPage({ params }: { params: Promise<{ batchId: stri
     );
   }
 
-  // Build list of low-confidence fields that need confirmation
-  const lowConfidenceMeds = (extraction.medications ?? []).filter(m => m.confidence < 0.6);
-  const lowConfidenceDiags = (extraction.diagnosis_mentions ?? []).filter(d => d.confidence < 0.6);
-  const allLowConfirmed =
-    lowConfidenceMeds.every(m => confirmed[`med_${m.drug_name}`]) &&
-    lowConfidenceDiags.every(d => confirmed[`diag_${d.condition}`]);
+  // ── mutations ──────────────────────────────────────────────────────────────
+  const updateItem = (i: number, fn: (r: ExtractionResult) => ExtractionResult) =>
+    setItems((prev) => (prev ? prev.map((r, idx) => (idx === i ? fn(r) : r)) : prev));
+
+  const updateMed = (i: number, j: number, field: keyof ExtractedMedication, value: string) => {
+    updateItem(i, (r) => ({
+      ...r,
+      medications: r.medications.map((m, k) =>
+        k === j
+          ? { ...m, [field]: field === "course_length_days" ? (value ? Math.max(0, parseInt(value, 10)) || null : null) : value }
+          : m
+      ),
+    }));
+    setEdited((e) => ({ ...e, [`med_${i}_${j}`]: true }));
+    setConfirmed((c) => ({ ...c, [`med_${i}_${j}`]: true }));
+  };
+
+  const removeAt = <K extends "medications" | "lab_results" | "diagnosis_mentions">(i: number, key: K, j: number) => {
+    updateItem(i, (r) => ({ ...r, [key]: (r[key] as unknown[]).filter((_, k) => k !== j) }));
+    // indices shift after removal; reset per-item flags for that list
+    const prefix = key === "medications" ? `med_${i}_` : key === "diagnosis_mentions" ? `diag_${i}_` : `lab_${i}_`;
+    const strip = (o: Record<string, boolean>) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith(prefix)));
+    setConfirmed(strip);
+    setEdited(strip);
+    setEditing(null);
+  };
+
+  // ── derived ───────────────────────────────────────────────────────────────
+  const meds = items.flatMap((r, i) => r.medications.map((m, j) => ({ m, i, j, doctor: r.issuer.doctor_name })));
+  const labs = items.flatMap((r, i) => r.lab_results.map((l, j) => ({ l, i, j })));
+  const diags = items.flatMap((r, i) => r.diagnosis_mentions.map((d, j) => ({ d, i, j })));
+  const illegible = items.flatMap((r) => r.illegible_regions);
+  const overall = Math.min(...items.map((r) => r.overall_confidence));
+  const totalFound = meds.length + labs.length + diags.length;
+
+  const pendingConfirm =
+    meds.filter(({ m, i, j }) => m.confidence < LOW && !confirmed[`med_${i}_${j}`]).length +
+    diags.filter(({ d, i, j }) => d.confidence < LOW && !confirmed[`diag_${i}_${j}`]).length;
 
   const handleCommit = async () => {
     const uid = auth.currentUser?.uid;
-    if (!uid) return;
+    if (!uid) {
+      setCommitError("You are signed out. Please sign in again.");
+      return;
+    }
     setCommitting(true);
     setCommitError("");
     try {
-      const patientRef = doc(db, "patients", uid);
-
-      // Save each extraction as its own document to preserve multiple doctors & prescriptions
-      const itemsToSave = batchItems.length > 0 ? batchItems : [extraction];
-
-      for (const item of itemsToSave) {
-        // 1. Save the raw document record
-        const docRef = await addDoc(collection(db, "patients", uid, "documents"), {
-          type: item.document_type || "prescription",
+      // One atomic batch: either everything is saved or nothing is.
+      const batch = writeBatch(db);
+      items.forEach((item, i) => {
+        const docRef = doc(collection(db, "patients", uid, "documents"));
+        const correctedFields = Object.keys(edited).filter((k) => k.startsWith(`med_${i}_`));
+        batch.set(docRef, {
+          type: item.document_type || "other",
           documentDate: item.document_date ?? null,
-          issuer: {
-            doctorName: item.issuer?.doctor_name ?? null,
-            facility: item.issuer?.facility ?? null,
-          },
+          issuer: { doctorName: item.issuer.doctor_name, facility: item.issuer.facility },
           sourcePhotoPath: "",
           uploadedByRole: "patient",
           uploadedByUid: uid,
@@ -164,19 +139,19 @@ export default function ReviewPage({ params }: { params: Promise<{ batchId: stri
           extractionConfidence: item.overall_confidence,
           rawExtractionJson: JSON.stringify(item),
           reviewed: true,
-          correctedFields: [],
+          correctedFields,
         });
 
-        // 2. Save prescriptions for this document with this doctor
-        for (const med of item.medications ?? []) {
-          await addDoc(collection(db, "patients", uid, "prescriptions"), {
-            drugName: med.drug_name,
+        for (const med of item.medications) {
+          if (!med.drug_name.trim()) continue;
+          batch.set(doc(collection(db, "patients", uid, "prescriptions")), {
+            drugName: med.drug_name.trim(),
             genericName: med.generic_name_guess,
             drugClass: "",
             dose: med.dose,
             frequency: med.frequency,
             route: med.route,
-            prescribedBy: item.issuer?.doctor_name ?? null,
+            prescribedBy: item.issuer.doctor_name,
             startDate: item.document_date ?? null,
             courseLengthDays: med.course_length_days ?? null,
             status: "Active",
@@ -186,12 +161,11 @@ export default function ReviewPage({ params }: { params: Promise<{ batchId: stri
           });
         }
 
-        // 3. Save diagnoses for this document
-        for (const diag of item.diagnosis_mentions ?? []) {
-          await addDoc(collection(db, "patients", uid, "diagnoses"), {
+        for (const diag of item.diagnosis_mentions) {
+          batch.set(doc(collection(db, "patients", uid, "diagnoses")), {
             condition: diag.condition,
-            conditionNormalized: diag.condition.toLowerCase(),
-            diagnosedBy: item.issuer?.doctor_name ?? null,
+            conditionNormalized: diag.condition.toLowerCase().trim(),
+            diagnosedBy: item.issuer.doctor_name,
             diagnosedDate: item.document_date ?? null,
             status: diag.status_guess === "unknown" ? "active" : diag.status_guess,
             sourceDocumentId: docRef.id,
@@ -199,14 +173,14 @@ export default function ReviewPage({ params }: { params: Promise<{ batchId: stri
           });
         }
 
-        // 4. Save lab results for this document
-        for (const lab of item.lab_results ?? []) {
-          await addDoc(collection(db, "patients", uid, "labResults"), {
+        for (const lab of item.lab_results) {
+          const numeric = parseFloat(lab.value.replace(",", "."));
+          batch.set(doc(collection(db, "patients", uid, "labResults")), {
             testName: lab.test_name,
-            testCode: lab.test_name.toLowerCase().replace(/\s+/g, "_"),
+            testCode: lab.test_name.toLowerCase().trim().replace(/\s+/g, "_"),
             date: item.document_date ?? null,
-            orderedBy: item.issuer?.doctor_name ?? null,
-            value: parseFloat(lab.value) || null,
+            orderedBy: item.issuer.doctor_name,
+            value: Number.isFinite(numeric) ? numeric : null,
             valueText: lab.value,
             unit: lab.unit,
             referenceRange: lab.reference_range,
@@ -215,111 +189,153 @@ export default function ReviewPage({ params }: { params: Promise<{ batchId: stri
             confidence: lab.confidence,
           });
         }
-      }
+      });
+      batch.set(doc(db, "patients", uid), { recordVersion: increment(1) }, { merge: true });
+      await batch.commit();
 
-      // 5. Bump record version
-      await updateDoc(patientRef, { recordVersion: increment(1) });
-
-      // 6. Clean up sessionStorage so next upload is clean
       if (batchId) sessionStorage.removeItem(`segel_batch_${batchId}`);
-
       router.push("/timeline");
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (err: any) {
-      setCommitError(err.message ?? "Failed to save. Please try again.");
-    } finally {
+    } catch (err: unknown) {
+      setCommitError(err instanceof Error ? err.message : "Failed to save. Please try again.");
       setCommitting(false);
     }
   };
+
+  const first = items[0];
+  const inputCls =
+    "w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40";
 
   return (
     <div className="flex flex-col min-h-screen bg-background max-w-md mx-auto">
       {/* Header */}
       <header className="flex items-center gap-3 px-4 pt-12 pb-4 bg-card border-b border-border sticky top-0 z-10">
-        <button onClick={() => router.back()} className="text-muted-foreground"><ChevronRight className="w-6 h-6" /></button>
-        <div className="flex-1">
+        <button onClick={() => router.back()} className="text-muted-foreground" aria-label="Back">
+          <ChevronRight className="w-6 h-6" />
+        </button>
+        <div className="flex-1 min-w-0">
           <h1 className="text-lg font-bold text-foreground">{t("review_title")}</h1>
-          <p className="text-xs text-muted-foreground capitalize">{extraction.document_type.replace("_", " ")} · {extraction.document_date ?? "Unknown date"}</p>
+          <p className="text-xs text-muted-foreground capitalize truncate">
+            {items.length > 1 ? `${items.length} documents` : `${label(first.document_type)} · ${first.document_date ?? "Unknown date"}`}
+          </p>
         </div>
-        <ConfidenceBadge confidence={extraction.overall_confidence} />
+        <ConfidenceBadge confidence={overall} />
       </header>
 
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-        {/* Issuer / Doctors */}
-        {batchItems.length > 1 ? (
+        {/* Issuers */}
+        {items.some((r) => r.issuer.doctor_name || r.issuer.facility) || items.length > 1 ? (
           <div className="bg-card rounded-2xl px-4 py-3 border border-border space-y-2">
             <p className="text-xs text-muted-foreground font-semibold">
-              Detected Doctors ({batchItems.length} documents)
+              {items.length > 1 ? `Detected Doctors (${items.length} documents)` : "Doctor & Facility"}
             </p>
-            {batchItems.map((item, idx) => (
-              <div
-                key={idx}
-                className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0 text-xs"
-              >
-                <div>
-                  <p className="font-semibold text-foreground">
-                    {item.issuer?.doctor_name || `Doctor ${idx + 1}`}
-                  </p>
+            {items.map((item, idx) => (
+              <div key={idx} className="flex items-center justify-between gap-3 py-1.5 border-b border-border/50 last:border-0 text-xs">
+                <div className="min-w-0">
+                  <p className="font-semibold text-foreground truncate">{item.issuer.doctor_name || `Doctor ${idx + 1}`}</p>
                   <p className="text-[10px] text-muted-foreground capitalize">
-                    {item.document_type?.replace("_", " ") || "Prescription"} · {item.document_date || "Date unknown"}
+                    {label(item.document_type)} · {item.document_date || "Date unknown"}
                   </p>
                 </div>
-                {item.issuer?.facility && (
-                  <span className="text-muted-foreground text-right">{item.issuer.facility}</span>
-                )}
+                {item.issuer.facility && <span className="text-muted-foreground text-right truncate">{item.issuer.facility}</span>}
               </div>
             ))}
           </div>
-        ) : (extraction.issuer?.doctor_name || extraction.issuer?.facility) ? (
-          <div className="bg-card rounded-2xl px-4 py-3 border border-border space-y-1.5">
-            <p className="text-xs text-muted-foreground mb-1">Doctor & Facility</p>
-            {extraction.issuer?.doctor_name && (
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Doctor</span>
-                <span className="text-sm font-medium text-foreground">{extraction.issuer.doctor_name}</span>
-              </div>
-            )}
-            {extraction.issuer?.facility && (
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Facility</span>
-                <span className="text-sm font-medium text-foreground">{extraction.issuer.facility}</span>
-              </div>
-            )}
-          </div>
         ) : null}
 
+        {totalFound === 0 && (
+          <div className="bg-card rounded-2xl px-4 py-6 border border-border text-center">
+            <p className="text-sm font-semibold text-foreground mb-1">Nothing could be read from this photo</p>
+            <p className="text-xs text-muted-foreground mb-4">Try retaking it closer, flat, and in good light.</p>
+            <button onClick={() => router.push("/capture")} className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl text-sm font-semibold">
+              Retake Photo
+            </button>
+          </div>
+        )}
+
         {/* Medications */}
-        {(extraction.medications?.length ?? 0) > 0 && (
+        {meds.length > 0 && (
           <div className="bg-card rounded-2xl px-4 py-3 border border-border">
-            <p className="text-xs text-muted-foreground mb-3">Medications ({extraction.medications.length})</p>
+            <p className="text-xs text-muted-foreground mb-3">Medications ({meds.length}) · tap ✎ to correct</p>
             <div className="space-y-3">
-              {extraction.medications.map((med, i) => {
-                const isLow = med.confidence < 0.6;
-                const key = `med_${med.drug_name}`;
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                const doctorName = (med as any).prescribedBy;
+              {meds.map(({ m, i, j, doctor }) => {
+                const key = `med_${i}_${j}`;
+                const isLow = m.confidence < LOW;
+                const isEditing = editing === key;
                 return (
-                  <div key={i} className={`rounded-xl p-3 border ${isLow ? "border-amber-300 bg-amber-50" : "border-border bg-background"}`}>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="font-semibold text-sm text-foreground">{med.drug_name}</span>
-                      <ConfidenceBadge confidence={med.confidence} />
-                    </div>
-                    <div className="text-xs text-muted-foreground space-y-0.5">
-                      <p>{med.dose} · {med.frequency}{med.route ? ` · ${med.route}` : ""}</p>
-                      {med.generic_name_guess && <p>Generic: {med.generic_name_guess}</p>}
-                      {med.course_length_days && <p>Duration: {med.course_length_days} days</p>}
-                      {doctorName && (
-                        <p className="text-primary font-medium pt-0.5">Prescribed by: {doctorName}</p>
+                  <div key={key} className={`rounded-xl p-3 border ${isLow && !confirmed[key] ? "border-amber-300 bg-amber-50" : "border-border bg-background"}`}>
+                    <div className="flex items-start justify-between gap-2 mb-1.5">
+                      {isEditing ? (
+                        <input
+                          autoFocus
+                          className={inputCls + " font-semibold"}
+                          value={m.drug_name}
+                          onChange={(e) => updateMed(i, j, "drug_name", e.target.value)}
+                          placeholder="Drug name"
+                        />
+                      ) : (
+                        <span className="font-semibold text-sm text-foreground break-words min-w-0">{m.drug_name}</span>
                       )}
+                      <div className="flex items-center gap-1 shrink-0">
+                        {edited[key] ? (
+                          <span className="text-xs text-primary bg-primary/10 px-2 py-0.5 rounded-full">edited</span>
+                        ) : (
+                          <ConfidenceBadge confidence={m.confidence} />
+                        )}
+                        <button
+                          onClick={() => setEditing(isEditing ? null : key)}
+                          className="p-1.5 rounded-lg text-muted-foreground hover:bg-muted"
+                          aria-label={isEditing ? "Done editing" : "Edit medication"}
+                        >
+                          {isEditing ? <Check className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
+                        </button>
+                        <button
+                          onClick={() => removeAt(i, "medications", j)}
+                          className="p-1.5 rounded-lg text-destructive/80 hover:bg-destructive/10"
+                          aria-label="Remove medication"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                    {isLow && !confirmed[key] && (
-                      <button onClick={() => setConfirmed(c => ({ ...c, [key]: true }))}
-                        className="mt-2 w-full text-amber-700 bg-amber-100 hover:bg-amber-200 py-1.5 rounded-lg text-xs font-medium flex items-center justify-center gap-1">
-                        <AlertCircle className="w-3.5 h-3.5" /> Low confidence — tap to confirm
+                    {isEditing ? (
+                      <div className="grid grid-cols-2 gap-2 mt-2">
+                        <input className={inputCls} value={m.dose} onChange={(e) => updateMed(i, j, "dose", e.target.value)} placeholder="Dose (e.g. 500mg)" />
+                        <input className={inputCls} value={m.frequency} onChange={(e) => updateMed(i, j, "frequency", e.target.value)} placeholder="Frequency (e.g. 1x3)" />
+                        <input className={inputCls} value={m.route} onChange={(e) => updateMed(i, j, "route", e.target.value)} placeholder="Route (e.g. oral)" />
+                        <input
+                          className={inputCls}
+                          inputMode="numeric"
+                          value={m.course_length_days ?? ""}
+                          onChange={(e) => updateMed(i, j, "course_length_days", e.target.value.replace(/\D/g, ""))}
+                          placeholder="Days"
+                        />
+                        <input
+                          className={inputCls + " col-span-2"}
+                          value={m.generic_name_guess}
+                          onChange={(e) => updateMed(i, j, "generic_name_guess", e.target.value)}
+                          placeholder="Generic name"
+                        />
+                      </div>
+                    ) : (
+                      <div className="text-xs text-muted-foreground space-y-0.5">
+                        <p>{[m.dose, m.frequency, m.route].filter(Boolean).join(" · ") || "No dose details"}</p>
+                        {m.generic_name_guess && <p>Generic: {m.generic_name_guess}</p>}
+                        {m.course_length_days && <p>Duration: {m.course_length_days} days</p>}
+                        {doctor && <p className="text-primary font-medium pt-0.5">Prescribed by: {doctor}</p>}
+                      </div>
+                    )}
+                    {isLow && !confirmed[key] && !isEditing && (
+                      <button
+                        onClick={() => setConfirmed((c) => ({ ...c, [key]: true }))}
+                        className="mt-2 w-full text-amber-700 bg-amber-100 hover:bg-amber-200 py-1.5 rounded-lg text-xs font-medium flex items-center justify-center gap-1"
+                      >
+                        <AlertCircle className="w-3.5 h-3.5" /> Low confidence — tap to confirm, or ✎ to correct
                       </button>
                     )}
-                    {isLow && confirmed[key] && (
-                      <p className="mt-1.5 text-xs text-emerald-600 flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Confirmed</p>
+                    {isLow && confirmed[key] && !edited[key] && (
+                      <p className="mt-1.5 text-xs text-emerald-600 flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Confirmed
+                      </p>
                     )}
                   </div>
                 );
@@ -329,19 +345,28 @@ export default function ReviewPage({ params }: { params: Promise<{ batchId: stri
         )}
 
         {/* Lab Results */}
-        {(extraction.lab_results?.length ?? 0) > 0 && (
+        {labs.length > 0 && (
           <div className="bg-card rounded-2xl px-4 py-3 border border-border">
-            <p className="text-xs text-muted-foreground mb-3">Lab Results ({extraction.lab_results.length})</p>
+            <p className="text-xs text-muted-foreground mb-3">Lab Results ({labs.length})</p>
             <div className="space-y-2">
-              {extraction.lab_results.map((lab, i) => (
-                <div key={i} className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{lab.test_name}</p>
-                    <p className="text-xs text-muted-foreground">Ref: {lab.reference_range}</p>
+              {labs.map(({ l, i, j }) => (
+                <div key={`lab_${i}_${j}`} className="flex items-center justify-between gap-2 py-1.5 border-b border-border/50 last:border-0">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground break-words">{l.test_name}</p>
+                    {l.reference_range && <p className="text-xs text-muted-foreground">Ref: {l.reference_range}</p>}
                   </div>
-                  <div className="text-right flex items-center gap-2">
-                    <span className={`text-sm font-bold ${lab.flag === "abnormal" ? "text-destructive" : "text-foreground"}`}>{lab.value} {lab.unit}</span>
-                    <ConfidenceBadge confidence={lab.confidence} />
+                  <div className="text-right flex items-center gap-2 shrink-0">
+                    <span className={`text-sm font-bold ${l.flag === "abnormal" ? "text-destructive" : "text-foreground"}`}>
+                      {l.value} {l.unit}
+                    </span>
+                    <ConfidenceBadge confidence={l.confidence} />
+                    <button
+                      onClick={() => removeAt(i, "lab_results", j)}
+                      className="p-1 rounded-lg text-destructive/80 hover:bg-destructive/10"
+                      aria-label="Remove lab result"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               ))}
@@ -350,30 +375,41 @@ export default function ReviewPage({ params }: { params: Promise<{ batchId: stri
         )}
 
         {/* Diagnoses */}
-        {(extraction.diagnosis_mentions?.length ?? 0) > 0 && (
+        {diags.length > 0 && (
           <div className="bg-card rounded-2xl px-4 py-3 border border-border">
             <p className="text-xs text-muted-foreground mb-3">Mentioned Diagnoses</p>
             <div className="space-y-2">
-              {extraction.diagnosis_mentions.map((diag, i) => {
-                const isLow = diag.confidence < 0.6;
-                const key = `diag_${diag.condition}`;
+              {diags.map(({ d, i, j }) => {
+                const key = `diag_${i}_${j}`;
+                const isLow = d.confidence < LOW;
                 return (
-                  <div key={i} className={`rounded-xl p-3 border ${isLow ? "border-amber-300 bg-amber-50" : "border-border bg-background"}`}>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium text-foreground">{diag.condition}</span>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-muted-foreground capitalize">{diag.status_guess}</span>
-                        <ConfidenceBadge confidence={diag.confidence} />
+                  <div key={key} className={`rounded-xl p-3 border ${isLow && !confirmed[key] ? "border-amber-300 bg-amber-50" : "border-border bg-background"}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-foreground break-words min-w-0">{d.condition}</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-xs text-muted-foreground capitalize">{d.status_guess}</span>
+                        <ConfidenceBadge confidence={d.confidence} />
+                        <button
+                          onClick={() => removeAt(i, "diagnosis_mentions", j)}
+                          className="p-1 rounded-lg text-destructive/80 hover:bg-destructive/10"
+                          aria-label="Remove diagnosis"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
                     {isLow && !confirmed[key] && (
-                      <button onClick={() => setConfirmed(c => ({ ...c, [key]: true }))}
-                        className="mt-2 w-full text-amber-700 bg-amber-100 hover:bg-amber-200 py-1.5 rounded-lg text-xs font-medium flex items-center justify-center gap-1">
+                      <button
+                        onClick={() => setConfirmed((c) => ({ ...c, [key]: true }))}
+                        className="mt-2 w-full text-amber-700 bg-amber-100 hover:bg-amber-200 py-1.5 rounded-lg text-xs font-medium flex items-center justify-center gap-1"
+                      >
                         <AlertCircle className="w-3.5 h-3.5" /> Low confidence — tap to confirm
                       </button>
                     )}
                     {isLow && confirmed[key] && (
-                      <p className="mt-1.5 text-xs text-emerald-600 flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Confirmed</p>
+                      <p className="mt-1.5 text-xs text-emerald-600 flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Confirmed
+                      </p>
                     )}
                   </div>
                 );
@@ -382,12 +418,14 @@ export default function ReviewPage({ params }: { params: Promise<{ batchId: stri
           </div>
         )}
 
-        {/* Illegible regions warning */}
-        {(extraction.illegible_regions?.length ?? 0) > 0 && (
+        {/* Illegible regions */}
+        {illegible.length > 0 && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3">
-            <p className="text-xs font-semibold text-amber-800 mb-1">⚠ Some regions were illegible</p>
+            <p className="text-xs font-semibold text-amber-800 mb-1">⚠ Some parts were hard to read</p>
             <ul className="text-xs text-amber-700 list-disc list-inside space-y-0.5">
-              {extraction.illegible_regions.map((r, i) => <li key={i}>{r}</li>)}
+              {illegible.map((r, i) => (
+                <li key={i}>{r}</li>
+              ))}
             </ul>
           </div>
         )}
@@ -396,21 +434,27 @@ export default function ReviewPage({ params }: { params: Promise<{ batchId: stri
       </div>
 
       {/* Action bar */}
-      <div className="px-4 pb-8 pt-3 bg-card border-t border-border space-y-2">
-        {!allLowConfirmed && (
+      <div className="px-4 pb-8 pt-3 bg-card border-t border-border space-y-2 sticky bottom-0">
+        {pendingConfirm > 0 && (
           <p className="text-xs text-amber-600 text-center flex items-center justify-center gap-1">
-            <AlertCircle className="w-3.5 h-3.5" /> Confirm all highlighted fields first
+            <AlertCircle className="w-3.5 h-3.5" /> Confirm or correct {pendingConfirm} highlighted {pendingConfirm === 1 ? "item" : "items"} first
           </p>
         )}
         {commitError && <p className="text-xs text-destructive text-center">{commitError}</p>}
         <button
           onClick={handleCommit}
-          disabled={!allLowConfirmed || committing}
-          className="w-full bg-primary text-primary-foreground py-4 rounded-xl font-semibold text-lg disabled:opacity-40 transition-opacity hover:bg-primary/90">
+          disabled={pendingConfirm > 0 || committing || totalFound === 0}
+          className="w-full bg-primary text-primary-foreground py-4 rounded-xl font-semibold text-lg disabled:opacity-40 transition-opacity hover:bg-primary/90"
+        >
           {committing ? t("review_committing") : t("review_commit")}
         </button>
-        <button onClick={() => { if (batchId) sessionStorage.removeItem(`segel_batch_${batchId}`); router.push("/timeline"); }}
-          className="w-full text-destructive py-2 text-sm hover:opacity-80">
+        <button
+          onClick={() => {
+            if (batchId) sessionStorage.removeItem(`segel_batch_${batchId}`);
+            router.push("/timeline");
+          }}
+          className="w-full text-destructive py-2 text-sm hover:opacity-80"
+        >
           {t("review_discard")}
         </button>
       </div>
