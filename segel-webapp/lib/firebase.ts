@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { connectAuthEmulator, getAuth } from "firebase/auth";
+import { connectFirestoreEmulator, getFirestore } from "firebase/firestore";
 import { getAnalytics, isSupported } from "firebase/analytics";
 
 // Standard client-side public Firebase configuration
@@ -20,8 +20,19 @@ const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+// Local testing only. The hostname check keeps a stray env value from ever affecting the live site.
+const useEmulators =
+  process.env.NEXT_PUBLIC_USE_EMULATORS === "true" &&
+  typeof window !== "undefined" &&
+  ["localhost", "127.0.0.1"].includes(window.location.hostname);
+
+if (useEmulators && !auth.emulatorConfig) {
+  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+  connectFirestoreEmulator(db, "127.0.0.1", 8080);
+}
+
 // Analytics only runs in the browser
-if (typeof window !== "undefined") {
+if (typeof window !== "undefined" && !useEmulators) {
   isSupported().then((yes) => {
     if (yes) getAnalytics(app);
   });
