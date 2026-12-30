@@ -93,11 +93,15 @@ export default function SettingsPage() {
     setSavingField(fieldTag);
 
     try {
-      await setDoc(doc(db, "patients", uid), updates, { merge: true });
+      const patientRef = doc(db, "patients", uid);
+      await setDoc(patientRef, updates, { merge: true });
 
       // Mirror the change onto the public card, but only fields the patient chose to show.
-      const shown = patient?.emergency;
-      if (patient?.cardId && shown?.enabled !== false) {
+      // Read those choices again: they may have changed in another tab or device since this page loaded.
+      const current = (await getDoc(patientRef)).data();
+      const cardId = current?.cardId as string | undefined;
+      const shown = current?.emergency;
+      if (cardId && shown?.enabled !== false) {
         const publicUpdates: Record<string, unknown> = {
           updatedAt: new Date().toLocaleDateString("en-GB"),
         };
@@ -106,7 +110,7 @@ export default function SettingsPage() {
         if (updates.allergies !== undefined && shown?.showAllergies !== false) publicUpdates.allergies = updates.allergies;
         if (updates.conditions !== undefined && shown?.showConditions !== false) publicUpdates.conditions = updates.conditions;
 
-        await setDoc(doc(db, "emergencyPublic", patient.cardId), publicUpdates, { merge: true });
+        await setDoc(doc(db, "emergencyPublic", cardId), publicUpdates, { merge: true });
       }
 
       showFeedback(successMsg);
