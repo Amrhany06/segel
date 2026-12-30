@@ -213,12 +213,12 @@ export default function LabsPage() {
             <h1 className="text-xl font-bold text-foreground">{t("labs_title")}</h1>
             <p className="text-xs text-muted-foreground mt-0.5">
               {isRTL
-                ? "اضغط على أي فحص لاختيار المعمل الشريك وحجز التحليل بخصم 10%"
-                : "Tap any test to compare affiliated labs & book with 10% discount"}
+                ? "اضغط على أي فحص لمشاهدة مثال لمقارنة المعامل"
+                : "Tap any test to see an example lab comparison"}
             </p>
           </div>
           <span className="text-[11px] font-bold bg-primary/10 text-primary border border-primary/20 px-2.5 py-1 rounded-full shrink-0 shadow-2xs">
-            {isRTL ? "خصم 10% معتمد" : "10% Discount"}
+            {isRTL ? "عرض تجريبي" : "Demo offers"}
           </span>
         </div>
       </div>
@@ -252,7 +252,7 @@ export default function LabsPage() {
                       </p>
                       <span className="text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-full flex items-center gap-1">
                         <Tag className="w-2.5 h-2.5" />
-                        <span>{isRTL ? "المعامل الشريكة (10% خصم)" : "Affiliated Labs (10% OFF)"}</span>
+                        <span>{isRTL ? "قارن المعامل (تجريبي)" : "Compare labs (demo)"}</span>
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground">

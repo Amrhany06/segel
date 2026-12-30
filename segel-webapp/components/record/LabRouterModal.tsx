@@ -5,6 +5,7 @@ import labData from "@/data/labPartners.json";
 import { auth, db } from "@/lib/firebase";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { useLang } from "@/lib/i18n/LangProvider";
+import { DemoNotice } from "@/components/record/DemoNotice";
 import { X, Clock, MapPin, CheckCircle2, Home, Tag, ArrowRight, SlidersHorizontal } from "lucide-react";
 
 interface LabRouterModalProps {
@@ -41,6 +42,9 @@ interface TestItemInfo {
   clinicalImportanceEn?: string;
 }
 
+// Example code only: no lab receives it.
+const demoCode = (prefix: string) => `${prefix}-${Date.now().toString().slice(-4)}`;
+
 type SortFilter = "default" | "price" | "speed" | "home";
 
 export function LabRouterModal({ isOpen, onClose, testCode = "hba1c", testName }: LabRouterModalProps) {
@@ -65,7 +69,7 @@ export function LabRouterModal({ isOpen, onClose, testCode = "hba1c", testName }
   const handleBook = async (lab: LabItemInfo) => {
     const discountedPrice = Math.round(testInfo.basePrice * (1 - lab.discountPercent / 100));
     const total = discountedPrice + (includeHomeVisit && lab.homeVisitAvailable ? lab.homeVisitFee : 0);
-    const voucherCode = `${lab.voucherPrefix}-${Date.now().toString().slice(-4)}`;
+    const voucherCode = demoCode(lab.voucherPrefix);
 
     setBookedVoucher({
       code: voucherCode,
@@ -85,7 +89,7 @@ export function LabRouterModal({ isOpen, onClose, testCode = "hba1c", testName }
           totalPrice: total,
           homeVisitIncluded: includeHomeVisit && lab.homeVisitAvailable,
           createdAt: serverTimestamp(),
-          status: "confirmed",
+          status: "demo",
         });
       } catch (err) {
         console.warn("Lab booking persistence error:", err);
@@ -108,7 +112,7 @@ export function LabRouterModal({ isOpen, onClose, testCode = "hba1c", testName }
                 {isRTL ? "توجيه وحجز المعامل الذكي" : "Smart Lab Router & Booking"}
               </h2>
               <p className="text-xs text-muted-foreground">
-                {isRTL ? "أفضل الأسعار والخصومات المعتمدة لـ:" : "Best verified rates for:"} {isRTL ? testInfo.nameAr : (testInfo.nameEn || testInfo.nameAr)}
+                {isRTL ? "أسعار توضيحية لـ:" : "Example prices for:"} {isRTL ? testInfo.nameAr : (testInfo.nameEn || testInfo.nameAr)}
               </p>
             </div>
           </div>
@@ -122,6 +126,10 @@ export function LabRouterModal({ isOpen, onClose, testCode = "hba1c", testName }
 
         {/* Modal Body */}
         <div className="p-4 overflow-y-auto space-y-4 flex-1">
+          <DemoNotice
+            textEn="the labs, prices and codes are examples. No booking is sent to a lab."
+            textAr="المعامل والأسعار والأكواد أمثلة فقط، ولا يتم إرسال أي حجز إلى معمل."
+          />
           {bookedVoucher ? (
             /* Voucher Generated Screen */
             <div className="text-center py-6 space-y-4 animate-in zoom-in-95 duration-200">
@@ -130,7 +138,7 @@ export function LabRouterModal({ isOpen, onClose, testCode = "hba1c", testName }
               </div>
               <div>
                 <h3 className="text-lg font-bold text-foreground">
-                  {isRTL ? "تم إصدار كوبون الحجز بنجاح!" : "Lab Booking Voucher Confirmed!"}
+                  {isRTL ? "مثال لكوبون الحجز" : "Example booking voucher"}
                 </h3>
                 <p className="text-xs text-muted-foreground mt-1">{bookedVoucher.labName}</p>
               </div>
@@ -143,7 +151,7 @@ export function LabRouterModal({ isOpen, onClose, testCode = "hba1c", testName }
                       <div className="w-5 h-5 border-2 border-white" />
                       <div className="w-5 h-5 border-2 border-white" />
                     </div>
-                    <div className="text-center text-[8px] font-mono tracking-widest text-emerald-400 font-bold">SEGEL VERIFIED</div>
+                    <div className="text-center text-[8px] font-mono tracking-widest text-emerald-400 font-bold">SEGEL DEMO</div>
                     <div className="flex justify-between">
                       <div className="w-5 h-5 border-2 border-white" />
                       <div className="w-2 h-2 bg-white" />
@@ -152,7 +160,7 @@ export function LabRouterModal({ isOpen, onClose, testCode = "hba1c", testName }
                 </div>
                 <div>
                   <span className="text-[10px] text-muted-foreground block">
-                    {isRTL ? "كود الخصم المعتمد" : "Verified Booking Voucher Code"}
+                    {isRTL ? "كود تجريبي (لا يعمل)" : "Demo code (not valid)"}
                   </span>
                   <p className="font-mono text-xl font-black text-primary tracking-widest">{bookedVoucher.code}</p>
                 </div>
@@ -163,16 +171,16 @@ export function LabRouterModal({ isOpen, onClose, testCode = "hba1c", testName }
               </div>
 
               <div className="p-3 bg-secondary/30 rounded-xl text-xs text-muted-foreground space-y-1 text-right">
-                <p className="font-semibold text-foreground">{isRTL ? "الخطوات التالية:" : "Next Steps:"}</p>
+                <p className="font-semibold text-foreground">{isRTL ? "كيف ستعمل الخدمة لاحقاً:" : "How this would work:"}</p>
                 <p>
                   {isRTL
-                    ? "• أظهر هذا الكود في أي فرع للمعمل أو لممرض السحب المنزلي."
-                    : "• Present this code at any lab branch or to the home visit nurse."}
+                    ? "• ستُظهر الكود في أي فرع للمعمل أو لممرض السحب المنزلي."
+                    : "• You would show the code at any lab branch or to the home visit nurse."}
                 </p>
                 <p>
                   {isRTL
-                    ? "• ستصل النتيجة تلقائياً إلى سجلك في سجل فور اعتمادها."
-                    : "• Results will automatically sync to your Segel timeline once approved."}
+                    ? "• ستصل النتيجة إلى سجلك بعد صدورها."
+                    : "• Results would arrive in your Segel timeline."}
                 </p>
               </div>
 
@@ -209,7 +217,7 @@ export function LabRouterModal({ isOpen, onClose, testCode = "hba1c", testName }
                       {isRTL ? "سحب العينة من المنزل (Home Visit)" : "Home Sample Collection"}
                     </p>
                     <p className="text-muted-foreground text-[11px]">
-                      {isRTL ? "حضور ممرض معتمد لمنزلك لسحب العينة" : "Certified nurse visits your location"}
+                      {isRTL ? "ممرض يزورك في المنزل لسحب العينة" : "A nurse visits your location"}
                     </p>
                   </div>
                 </div>
@@ -361,7 +369,7 @@ export function LabRouterModal({ isOpen, onClose, testCode = "hba1c", testName }
 
         {/* Footer */}
         <div className="p-3 border-t border-border bg-card flex justify-between items-center text-xs text-muted-foreground">
-          <span>{isRTL ? "أسعار معتمدة ومحدثة دورياً" : "Verified accredited partner rates"}</span>
+          <span>{isRTL ? "أسعار توضيحية" : "Example prices"}</span>
           <button 
             onClick={onClose}
             className="px-4 py-1.5 bg-muted hover:bg-muted/80 text-foreground font-semibold rounded-xl"

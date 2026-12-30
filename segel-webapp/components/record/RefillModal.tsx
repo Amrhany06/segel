@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useLang } from "@/lib/i18n/LangProvider";
+import { DemoNotice } from "@/components/record/DemoNotice";
 import { X, CheckCircle2, Truck, Store, Tag, Clock, ArrowRight } from "lucide-react";
 
 interface RefillModalProps {
@@ -82,7 +83,7 @@ export function RefillModal({ isOpen, onClose, medicationName = "Active Regimen"
             <span className="p-2 rounded-xl bg-primary text-primary-foreground text-lg">💊</span>
             <div>
               <h2 className="font-bold text-foreground text-base">
-                {isRTL ? "إعادة صرف الروشتة فوري" : "Instant Prescription Refill"}
+                {isRTL ? "إعادة صرف الروشتة" : "Prescription Refill"}
               </h2>
               <p className="text-xs text-muted-foreground">{medicationName} {dose}</p>
             </div>
@@ -97,6 +98,10 @@ export function RefillModal({ isOpen, onClose, medicationName = "Active Regimen"
 
         {/* Content */}
         <div className="p-4 overflow-y-auto space-y-4 flex-1">
+          <DemoNotice
+            textEn="the pharmacies and offers are examples. No order is sent and no medicine will be delivered."
+            textAr="الصيدليات والعروض أمثلة فقط، ولا يتم إرسال أي طلب أو توصيل أي دواء."
+          />
           {completedOrder ? (
             /* Confirmation Screen */
             <div className="text-center py-6 space-y-4 animate-in zoom-in-95 duration-200">
@@ -105,7 +110,7 @@ export function RefillModal({ isOpen, onClose, medicationName = "Active Regimen"
               </div>
               <div>
                 <h3 className="text-lg font-bold text-foreground">
-                  {isRTL ? "تم إرسال طلب إعادة الصرف!" : "Refill Order Sent Successfully!"}
+                  {isRTL ? "مثال لطلب إعادة الصرف (لم يُرسل)" : "Example refill order (not sent)"}
                 </h3>
                 <p className="text-xs text-muted-foreground mt-1">{completedOrder.pharmacy}</p>
               </div>
@@ -113,7 +118,7 @@ export function RefillModal({ isOpen, onClose, medicationName = "Active Regimen"
               {/* Order Card */}
               <div className="p-5 bg-muted/40 border-2 border-dashed border-primary/40 rounded-2xl max-w-xs mx-auto space-y-2">
                 <span className="text-[10px] text-muted-foreground block">
-                  {isRTL ? "كود الطلب والخصم" : "Order & Discount Voucher Code"}
+                  {isRTL ? "كود تجريبي (لا يعمل)" : "Demo code (not valid)"}
                 </span>
                 <p className="font-mono text-xl font-bold text-primary tracking-widest">{completedOrder.code}</p>
                 <div className="text-xs text-muted-foreground pt-1 border-t border-border flex justify-between">
@@ -131,20 +136,17 @@ export function RefillModal({ isOpen, onClose, medicationName = "Active Regimen"
               </div>
 
               <div className="p-3 bg-secondary/30 rounded-xl text-xs text-muted-foreground space-y-1">
-                <p className="font-semibold text-foreground">{isRTL ? "الخطوات التالية:" : "Next Steps:"}</p>
+                <p className="font-semibold text-foreground">{isRTL ? "كيف ستعمل الخدمة لاحقاً:" : "How this would work:"}</p>
                 <p>
                   {isRTL
-                    ? "• تم إرسال الروشتة الموثقة رقمياً للصيدلية الشريكة لتجهيز الجرعة الدقيقة."
-                    : "• Digitally verified prescription sent to partner pharmacy for accurate dispensation."}
+                    ? "• ستصل الروشتة إلى الصيدلية لتجهيزها."
+                    : "• The pharmacy would receive your prescription."}
                 </p>
                 <p>
                   {orderType === "delivery"
-                    ? (isRTL ? "• سيتواصل معك مندوب التوصيل خلال 30 دقيقة." : "• Courier will contact you within 30 minutes.")
-                    : (isRTL ? "• يمكنك إظهار الكود في أقرب فرع واستلام دوائك فوراً." : "• Show this voucher code at the counter for instant pickup.")}
+                    ? (isRTL ? "• سيتواصل معك مندوب التوصيل." : "• A courier would contact you.")
+                    : (isRTL ? "• ستُظهر الكود في الفرع لاستلام دوائك." : "• You would show the code at the counter.")}
                 </p>
-                <span className="text-[10px] text-primary block mt-1">
-                  {isRTL ? "عمولة سجل المسجلة: 7% من قيمة العملية" : "Segel Platform Commission: 7% affiliate cut"}
-                </span>
               </div>
 
               <button
@@ -268,8 +270,8 @@ export function RefillModal({ isOpen, onClose, medicationName = "Active Regimen"
                 <Tag className="w-4 h-4" />
                 <span>
                   {isRTL
-                    ? `تأكيد طلب الصرف بخصم ${selectedPharm.discount}%`
-                    : `Confirm Refill Order (${selectedPharm.discount}% Discount)`}
+                    ? "عرض مثال الطلب"
+                    : "See example order"}
                 </span>
               </button>
             </>
@@ -278,7 +280,7 @@ export function RefillModal({ isOpen, onClose, medicationName = "Active Regimen"
 
         {/* Footer */}
         <div className="p-3 border-t border-border bg-card flex justify-between items-center text-xs text-muted-foreground">
-          <span>{isRTL ? "روشتة موثقة برقم الترخيص" : "Licensed E-Prescription"}</span>
+          <span>{isRTL ? "عرض تجريبي" : "Demo"}</span>
           <button 
             onClick={onClose}
             className="px-4 py-1.5 bg-muted hover:bg-muted/80 text-foreground font-semibold rounded-xl"

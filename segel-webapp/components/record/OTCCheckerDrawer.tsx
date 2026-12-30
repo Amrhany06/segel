@@ -126,7 +126,9 @@ export function OTCCheckerDrawer({ isOpen, onClose, activePrescriptions, chronic
                     <h3 className="font-bold text-sm text-foreground">{result.otcName}</h3>
                     <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                       {result.isSafe 
-                        ? (isRTL ? "آمن للاستخدام المؤقت" : "Safe to use as directed") 
+                        ? (isRTL ? "لا يوجد تعارض في قائمتنا" : "No conflict in our list")
+                        : result.severity === "unknown"
+                        ? (isRTL ? "غير موجود في القائمة" : "Not in our list")
                         : result.severity === "high"
                         ? (isRTL ? "خطر تعارض مرتفع ⛔" : "High Severity Risk ⛔")
                         : (isRTL ? "تنبيه تعارض دوائي ⚠️" : "Moderate Precaution ⚠️")}
@@ -153,7 +155,7 @@ export function OTCCheckerDrawer({ isOpen, onClose, activePrescriptions, chronic
                 <div className="p-4 rounded-2xl bg-card border border-border shadow-xs space-y-2.5">
                   <div className="flex items-center gap-2 text-xs font-bold text-foreground">
                     <Pill className="w-4 h-4 text-primary" />
-                    <span>{isRTL ? "البديل الدوائي الأكثر أماناً لحالتك:" : "Clinically Recommended Safe Alternative:"}</span>
+                    <span>{isRTL ? "بديل يمكنك سؤال الصيدلي عنه:" : "Alternative to ask your pharmacist about:"}</span>
                   </div>
                   <p className="font-bold text-sm text-primary">{result.safeAlternative.name}</p>
                   <p className="text-xs text-muted-foreground leading-relaxed">
@@ -163,7 +165,7 @@ export function OTCCheckerDrawer({ isOpen, onClose, activePrescriptions, chronic
                   <div className="pt-2 border-t border-border flex items-center justify-between">
                     <div>
                       <span className="text-[10px] text-muted-foreground block">
-                        {isRTL ? "كوبون الصيدلية الشريكة:" : "Partner Pharmacy Voucher:"}
+                        {isRTL ? "كوبون تجريبي:" : "Demo voucher:"}
                       </span>
                       <span className="font-mono font-bold text-xs text-foreground bg-muted px-2 py-0.5 rounded">
                         {result.safeAlternative.discountCode}
@@ -174,15 +176,15 @@ export function OTCCheckerDrawer({ isOpen, onClose, activePrescriptions, chronic
                       className="px-3 py-1.5 bg-primary text-primary-foreground rounded-xl text-xs font-semibold hover:opacity-90 flex items-center gap-1"
                     >
                       <Tag className="w-3.5 h-3.5" />
-                      <span>{isRTL ? "تفعيل الخصم (10%)" : "Claim 10% Discount"}</span>
+                      <span>{isRTL ? "عرض مثال الخصم" : "Show example offer"}</span>
                     </button>
                   </div>
 
                   {showVoucher && (
                     <div className="mt-2 p-2.5 bg-secondary/50 rounded-xl text-center text-xs text-primary font-medium animate-in fade-in duration-200">
-                      {isRTL 
-                        ? (result.safeAlternative.pharmacyPromo || "وفر 10% عبر كود سجل لدى الصيدليات الشريكة")
-                        : (result.safeAlternative.pharmacyPromoEn || "Save 10% with Segel code across partner pharmacies")}
+                      {isRTL
+                        ? "عرض تجريبي: لا توجد صيدليات شريكة بعد، وهذا الكود لا يعمل."
+                        : "Demo: there are no partner pharmacies yet, so this code does not work."}
                     </div>
                   )}
                 </div>
@@ -193,7 +195,7 @@ export function OTCCheckerDrawer({ isOpen, onClose, activePrescriptions, chronic
 
         {/* Footer */}
         <div className="p-3 border-t border-border bg-muted/20 flex justify-between items-center text-xs text-muted-foreground">
-          <span>{isRTL ? "قاعدة تفاعلات صيدلانية معتمدة" : "Curated clinical drug interaction engine"}</span>
+          <span>{isRTL ? "قائمة محدودة ولا تفحص الحساسية. اسأل الصيدلي." : "Short list; does not check allergies. Ask a pharmacist."}</span>
           <button 
             onClick={onClose}
             className="px-4 py-1.5 bg-muted hover:bg-muted/80 text-foreground font-semibold rounded-xl"

@@ -119,7 +119,7 @@ export default function MedicationsPage() {
                   {isRTL ? "اسأل قبل ما تشتري (OTC)" : "Ask Before You Buy (OTC)"}
                 </span>
                 <span className="text-[10px] bg-primary text-primary-foreground font-bold px-2 py-0.5 rounded-full">
-                  {isRTL ? "خصم 10%" : "10% OFF"}
+                  {isRTL ? "فحص" : "Check"}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
@@ -176,7 +176,7 @@ export default function MedicationsPage() {
                                 className="text-[10px] font-bold bg-primary text-primary-foreground px-2.5 py-1 rounded-lg hover:opacity-90 transition-opacity flex items-center gap-1 shadow-xs"
                               >
                                 <RefreshCw className="w-2.5 h-2.5" />
-                                <span>{isRTL ? "صرف بخصم 10%" : "Refill 10% OFF"}</span>
+                                <span>{isRTL ? "إعادة صرف (تجريبي)" : "Refill (demo)"}</span>
                               </button>
                               <button onClick={() => updateStatus(med.id, "Completed")}
                                 className="text-[10px] bg-secondary text-foreground/70 px-2 py-1 rounded-lg hover:bg-primary/10 hover:text-primary">

@@ -208,7 +208,7 @@ export function AlertsPanel({ isOpen, onClose }: AlertsPanelProps) {
                         className="w-full mb-3 py-2 px-3 bg-primary text-primary-foreground font-semibold rounded-xl text-xs flex items-center justify-center gap-2 hover:opacity-95 shadow-sm transition-all"
                       >
                         <TestTube2 className="w-3.5 h-3.5" />
-                        <span>{isRTL ? "احجز التحليل بخصم سجل (10%)" : "Book Test with Segel Discount (10%)"}</span>
+                        <span>{isRTL ? "قارن المعامل (تجريبي)" : "Compare labs (demo)"}</span>
                       </button>
                     )}
 

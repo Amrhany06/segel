@@ -188,14 +188,14 @@ export default function EmergencyCardPage({
                     <a
                       href={`tel:${c.phone}`}
                       className="p-2 bg-emerald-600 text-white rounded-lg hover:opacity-90"
-                      title="اتصال هport"
+                      title="اتصال"
                     >
                       <Phone className="w-4 h-4" />
                     </a>
                   </div>
                   <div className="mt-2 pt-2 border-t border-emerald-200/60 flex justify-between items-center">
                     <a
-                      href={`sms:${c.phone}?body=${encodeURIComponent(`طوارئ طبية: المريض ${data.displayName}. فصيلة الدم: ${data.bloodType || "غير محدد"}. الحساسية: ${data.allergies?.map(a => a.substance).join(", ") || "لا توجد"}.`)}`}
+                      href={`sms:${c.phone}?body=${encodeURIComponent(`طوارئ طبية: المريض ${data.displayName}. فصيلة الدم: ${data.bloodType || "غير محدد"}. الحساسية: ${data.allergies?.map(a => a.substance).join(", ") || "غير مسجلة"}.`)}`}
                       className="text-[11px] text-emerald-800 font-semibold hover:underline"
                     >
                       🚨 إرسال رسالة SMS فورية للمرافق ببيانات الحالة
@@ -223,7 +223,7 @@ export default function EmergencyCardPage({
             <Image src="/segel-logo.jpg" alt="Segel" width={18} height={18} className="w-4.5 h-4.5 rounded-md object-contain bg-white shadow-2xs" />
             <span>Powered by Segel (سجل)</span>
           </div>
-          <p>Verified Emergency Profile · Updated {data.updatedAt}</p>
+          <p>Information provided by the patient · Updated {data.updatedAt}</p>
         </div>
       </div>
     </div>

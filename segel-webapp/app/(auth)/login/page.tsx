@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import {
@@ -47,21 +47,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const confirmationRef = useRef<ConfirmationResult | null>(null);
 
-  // Check for redirect result from Google sign-in (especially mobile / fallback)
-  useEffect(() => {
-    getRedirectResult(auth)
-      .then(async (cred) => {
-        if (cred?.user) {
-          await checkRedirect(cred.user.uid);
-        }
-      })
-      .catch((err: unknown) => {
-        console.error("Google redirect auth error:", err);
-        handleAuthError(err);
-      });
-  }, []);
-
-  const checkRedirect = async (uid: string) => {
+  const checkRedirect = useCallback(async (uid: string) => {
     try {
       const patientDoc = await getDoc(doc(db, "patients", uid));
       if (patientDoc.exists()) {
@@ -73,9 +59,9 @@ export default function LoginPage() {
       console.error("Profile check redirect error:", err);
       router.push("/timeline");
     }
-  };
+  }, [router]);
 
-  const handleAuthError = (err: unknown) => {
+  const handleAuthError = useCallback((err: unknown) => {
     const errorObj = err as { code?: string; message?: string };
     const code = errorObj?.code || "";
     const msg = errorObj?.message || (err instanceof Error ? err.message : "Authentication failed");
@@ -99,7 +85,21 @@ export default function LoginPage() {
     } else {
       setError(msg);
     }
-  };
+  }, []);
+
+  // Check for redirect result from Google sign-in (especially mobile / fallback)
+  useEffect(() => {
+    getRedirectResult(auth)
+      .then(async (cred) => {
+        if (cred?.user) {
+          await checkRedirect(cred.user.uid);
+        }
+      })
+      .catch((err: unknown) => {
+        console.error("Google redirect auth error:", err);
+        handleAuthError(err);
+      });
+  }, [checkRedirect, handleAuthError]);
 
   // --- Google Sign-In Flow ---
   const handleGoogleSignIn = async () => {

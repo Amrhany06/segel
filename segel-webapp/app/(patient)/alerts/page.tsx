@@ -156,7 +156,7 @@ export default function AlertsPage() {
                   dir={isRTL ? "rtl" : "ltr"}
                 >
                   <TestTube2 className="w-4 h-4" />
-                  <span>{isRTL ? "احجز التحليل بخصم سجل (10%)" : "Book Test with Segel Discount (10%)"}</span>
+                  <span>{isRTL ? "قارن المعامل (تجريبي)" : "Compare labs (demo)"}</span>
                 </button>
               )}
 

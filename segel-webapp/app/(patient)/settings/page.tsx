@@ -95,15 +95,16 @@ export default function SettingsPage() {
     try {
       await setDoc(doc(db, "patients", uid), updates, { merge: true });
 
-      // Update emergencyPublic if card exists
-      if (patient?.cardId) {
+      // Mirror the change onto the public card, but only fields the patient chose to show.
+      const shown = patient?.emergency;
+      if (patient?.cardId && shown?.enabled !== false) {
         const publicUpdates: Record<string, unknown> = {
           updatedAt: new Date().toLocaleDateString("en-GB"),
         };
-        if (updates.bloodType !== undefined) publicUpdates.bloodType = updates.bloodType;
-        if (updates.emergencyContacts !== undefined) publicUpdates.contacts = updates.emergencyContacts;
-        if (updates.allergies !== undefined) publicUpdates.allergies = updates.allergies;
-        if (updates.conditions !== undefined) publicUpdates.conditions = updates.conditions;
+        if (updates.bloodType !== undefined && shown?.showBloodType !== false) publicUpdates.bloodType = updates.bloodType;
+        if (updates.emergencyContacts !== undefined && shown?.showContacts !== false) publicUpdates.contacts = updates.emergencyContacts;
+        if (updates.allergies !== undefined && shown?.showAllergies !== false) publicUpdates.allergies = updates.allergies;
+        if (updates.conditions !== undefined && shown?.showConditions !== false) publicUpdates.conditions = updates.conditions;
 
         await setDoc(doc(db, "emergencyPublic", patient.cardId), publicUpdates, { merge: true });
       }

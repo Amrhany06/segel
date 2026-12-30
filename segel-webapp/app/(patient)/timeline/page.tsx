@@ -107,10 +107,10 @@ export default function TimelinePage() {
         <button
           onClick={() => setShowHealthReport(true)}
           className="flex items-center gap-1.5 px-3 py-1.5 bg-primary/10 hover:bg-primary/15 text-primary border border-primary/20 rounded-xl text-xs font-bold transition-all shadow-xs"
-          title={isRTL ? "تقرير طبي معتمد" : "Export Certified Medical Report"}
+          title={isRTL ? "ملخص صحي" : "Open health summary"}
         >
           <FileText className="w-3.5 h-3.5" />
-          <span>{isRTL ? "تقرير طبي معتمد" : "Certified Report"}</span>
+          <span>{isRTL ? "ملخص صحي" : "Health Summary"}</span>
         </button>
       </div>
 

@@ -14,7 +14,7 @@ export interface OTCResult {
   otcName: string;
   otcClass: string;
   isSafe: boolean;
-  severity: "safe" | "warning" | "high";
+  severity: "safe" | "warning" | "high" | "unknown";
   conflictingMeds: string[];
   explanationAr: string;
   explanationEn?: string;
@@ -23,8 +23,6 @@ export interface OTCResult {
     reasonAr: string;
     reasonEn?: string;
     discountCode: string;
-    pharmacyPromo: string;
-    pharmacyPromoEn?: string;
   };
 }
 
@@ -57,13 +55,16 @@ export function checkOTCInteraction(
   if (!query || query.length < 2) {
     return {
       otcName: inputName,
-      otcClass: "General_OTC",
-      isSafe: true,
-      severity: "safe",
+      otcClass: "Unknown",
+      isSafe: false,
+      severity: "unknown",
       conflictingMeds: [],
-      explanationAr: "يرجى كتابة اسم الدواء بوضوح للتحقق من سلامته وتعارضاته.",
+      explanationAr: "يرجى كتابة اسم الدواء بوضوح.",
+      explanationEn: "Please type the full medicine name.",
     };
   }
+
+  const words = query.split(/[^\p{L}\p{N},]+/u);
 
   // 1. Resolve OTC profile with exact or robust token matching
   let matchedOTC: { brand: string; generic: string; drugClass: string; isPainkiller?: boolean } | null = null;
@@ -71,7 +72,8 @@ export function checkOTCInteraction(
   for (const item of Object.values(COMMON_EGYPTIAN_OTC)) {
     const isDirectMatch = item.aliases.some(alias => {
       const a = alias.toLowerCase();
-      return query === a || (query.length >= 3 && (query.includes(a) || (a.length >= 4 && a.includes(query))));
+      // Whole words only: a plain substring test read "tramadol" as "Adol" (paracetamol).
+      return query === a || words.includes(a) || (query.length >= 4 && a.startsWith(query));
     });
     if (isDirectMatch) {
       matchedOTC = item;
@@ -86,7 +88,15 @@ export function checkOTCInteraction(
     } else if (query.includes("paracetamol") || query.includes("acetaminophen") || query.includes("باراسيتامول") || query.includes("سيتال")) {
       matchedOTC = { brand: inputName, generic: "Paracetamol", drugClass: "Analgesic_Paracetamol", isPainkiller: true };
     } else {
-      matchedOTC = { brand: inputName, generic: inputName, drugClass: "General_OTC" };
+      return {
+        otcName: inputName.trim(),
+        otcClass: "Unknown",
+        isSafe: false,
+        severity: "unknown",
+        conflictingMeds: [],
+        explanationAr: "هذا الدواء غير موجود في قائمتنا، لذلك لم نتمكن من فحصه. اسأل الصيدلي أو الطبيب قبل استخدامه.",
+        explanationEn: "This medicine is not in our list, so we could not check it. Ask a pharmacist or doctor before taking it.",
+      };
     }
   }
 
@@ -120,8 +130,6 @@ export function checkOTCInteraction(
           reasonAr: "الباراسيتامول يسكن الألم وخافض للحرارة بدون التأثير على سيولة الدم أو جدار المعدة.",
           reasonEn: "Paracetamol relieves pain and fever without impairing blood coagulation or irritating the stomach lining.",
           discountCode: "SEGEL-SAFE-10",
-          pharmacyPromo: "وفر 10% مع كود سجل لدى الصيدليات الشريكة",
-          pharmacyPromoEn: "Save 10% with Segel code at partner pharmacies",
         },
       };
     }
@@ -143,8 +151,6 @@ export function checkOTCInteraction(
           reasonAr: "خيار مسكن آمن لمرضى الضغط لا يتعارض مع أدوية القلب والشرايين.",
           reasonEn: "Safe analgesic for hypertensive patients with no cardiovascular antagonism.",
           discountCode: "SEGEL-SAFE-10",
-          pharmacyPromo: "وفر 10% مع كود سجل عند أقرب صيدلية شريكة",
-          pharmacyPromoEn: "Get 10% off with Segel code at nearest partner pharmacy",
         },
       };
     }
@@ -168,8 +174,6 @@ export function checkOTCInteraction(
           reasonAr: "استخدم بخاخات الأنف الملحية الطبيعية ومسكن باراسيتامول لتخفيف الاحتقان دون رفع الضغط.",
           reasonEn: "Use natural saline nasal sprays alongside paracetamol to relieve congestion without elevating blood pressure.",
           discountCode: "SEGEL-SAFE-10",
-          pharmacyPromo: "وفر 10% عبر كود سجل لدى الصيدليات الشريكة",
-          pharmacyPromoEn: "Save 10% with Segel code across partner pharmacies",
         },
       };
     }
@@ -182,15 +186,7 @@ export function checkOTCInteraction(
     isSafe: true,
     severity: "safe",
     conflictingMeds: [],
-    explanationAr: `✅ لا يوجد تعارض مسجل بين (${matchedOTC.brand}) وقائمتك الدوائية النشطة الحالية. ننصح دائماً بالالتزام بالجرعات المحددة في النشرة واستشارة الصيدلي.`,
-    explanationEn: `✅ No known adverse interactions detected between (${matchedOTC.brand}) and your active prescriptions. Always follow package dosage guidelines.`,
-    safeAlternative: {
-      name: matchedOTC.brand,
-      reasonAr: "مناسب لحالتك المسجلة، التزم بالجرعة المحددة في النشرة الداخلية.",
-      reasonEn: "Compatible with your record. Follow product label instructions.",
-      discountCode: "SEGEL-PHARM-10",
-      pharmacyPromo: "احصل على خصم 10% مع كود سجل في الصيدلية الشريكة",
-      pharmacyPromoEn: "Enjoy 10% off with Segel voucher at partner pharmacies",
-    },
+    explanationAr: `لا يوجد تعارض مسجل بين (${matchedOTC.brand}) وقائمتك الدوائية النشطة الحالية. ننصح دائماً بالالتزام بالجرعات المحددة في النشرة واستشارة الصيدلي.`,
+    explanationEn: `No conflict between (${matchedOTC.brand}) and your active prescriptions in our list. Always follow package dosage guidelines.`,
   };
 }

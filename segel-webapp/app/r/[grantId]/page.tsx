@@ -611,7 +611,7 @@ export default function DoctorViewPage({ params }: { params: Promise<{ grantId: 
         </Section>
 
         <p className="text-xs text-center text-muted-foreground pt-4 pb-6">
-          Verified Medical Profile · Segel (segel-webapp.vercel.app)
+          Shared by the patient · Segel (segel-webapp.vercel.app)
         </p>
       </div>
     </div>

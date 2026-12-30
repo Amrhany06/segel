@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { auth, db } from "@/lib/firebase";
 import { doc, getDoc, collection, getDocs } from "firebase/firestore";
-import { X, Printer, ShieldCheck, FileText } from "lucide-react";
+import { X, Printer, FileText } from "lucide-react";
 import { useLang } from "@/lib/i18n/LangProvider";
 import { Diagnosis, Prescription, LabResult, Patient } from "@/lib/types";
 
@@ -22,7 +22,7 @@ interface ReportData {
 export function HealthReportModal({ isOpen, onClose }: HealthReportModalProps) {
   const { isRTL } = useLang();
   const [loading, setLoading] = useState(true);
-  const [docMeta] = useState({ id: "SGL-REP-84920", hash: "SGL-SEC-SHA256-8849201" });
+  const [failed, setFailed] = useState(false);
   const [data, setData] = useState<ReportData | null>(null);
 
   useEffect(() => {
@@ -30,6 +30,7 @@ export function HealthReportModal({ isOpen, onClose }: HealthReportModalProps) {
 
     const fetchReportData = async () => {
       setLoading(true);
+      setFailed(false);
       try {
         const uid = auth.currentUser?.uid;
         if (!uid) return;
@@ -42,13 +43,14 @@ export function HealthReportModal({ isOpen, onClose }: HealthReportModalProps) {
         ]);
 
         setData({
-          profile: (pSnap.exists() ? pSnap.data() : { displayName: "Ahmed Hassan" }) as Partial<Patient> & Record<string, unknown>,
+          profile: (pSnap.data() ?? {}) as Partial<Patient> & Record<string, unknown>,
           prescriptions: (rxSnap.docs.map(d => d.data()) as Prescription[]).filter(p => p.status === "Active"),
           labs: labSnap.docs.map(d => d.data()) as LabResult[],
           diagnoses: diagSnap.docs.map(d => d.data()) as Diagnosis[],
         });
       } catch (err) {
         console.error("Failed to load health report data:", err);
+        setFailed(true);
       } finally {
         setLoading(false);
       }
@@ -69,6 +71,9 @@ export function HealthReportModal({ isOpen, onClose }: HealthReportModalProps) {
     year: "numeric",
   });
 
+  const diagnosed = new Set(data?.diagnoses.map((d) => d.condition));
+  const customConditions = ((data?.profile.conditions as string[] | undefined) ?? []).filter((c) => !diagnosed.has(c));
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-2 sm:p-6 overflow-y-auto animate-in fade-in duration-200">
       <div className="w-full max-w-2xl bg-card border border-border rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[95vh]">
@@ -80,10 +85,10 @@ export function HealthReportModal({ isOpen, onClose }: HealthReportModalProps) {
             </span>
             <div>
               <h2 className="font-bold text-foreground text-sm sm:text-base">
-                {isRTL ? "التقرير الطبي المعتمد" : "Certified Health Report"}
+                {isRTL ? "ملخص صحي" : "Health Summary"}
               </h2>
               <p className="text-[11px] text-muted-foreground">
-                {isRTL ? "صالح لجهات العمل، السفارات، وشركات التأمين الصحي" : "Valid for employers, embassies & insurance providers"}
+                {isRTL ? "عرض تجريبي: ليس مستنداً رسمياً أو معتمداً" : "Demo: not an official or certified document"}
               </p>
             </div>
           </div>
@@ -106,8 +111,12 @@ export function HealthReportModal({ isOpen, onClose }: HealthReportModalProps) {
           {loading ? (
             <div className="py-20 text-center text-muted-foreground">
               <div className="w-8 h-8 rounded-full border-4 border-primary border-t-transparent animate-spin mx-auto mb-2" />
-              <p>{isRTL ? "جاري تجميع التقرير المعتمد من السجلات الموثقة..." : "Compiling certified report from your verified records..."}</p>
+              <p>{isRTL ? "جاري تجميع الملخص من سجلك..." : "Putting together a summary of your record..."}</p>
             </div>
+          ) : failed || !data ? (
+            <p role="alert" className="py-20 text-center text-neutral-600">
+              {isRTL ? "تعذر تحميل سجلك. أغلق النافذة وحاول مرة أخرى." : "Could not load your record. Close this window and try again."}
+            </p>
           ) : (
             <>
               {/* Document Letterhead */}
@@ -115,18 +124,13 @@ export function HealthReportModal({ isOpen, onClose }: HealthReportModalProps) {
                 <div>
                   <div className="flex items-center gap-2 text-primary font-bold text-lg">
                     <span>SEGEL HEALTH</span>
-                    <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full">OFFICIAL RECORD</span>
+                    <span className="text-xs bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">DEMO · NOT OFFICIAL</span>
                   </div>
                   <p className="text-[11px] text-neutral-500 mt-0.5">Unified Electronic Health Record Platform · Egypt</p>
-                  <p className="text-[10px] text-neutral-400">National ID Hash: {data?.profile?.nationalIdHash ? `${data.profile.nationalIdHash.slice(0, 16)}...` : "EGY-HASH-VERIFIED"}</p>
                 </div>
                 <div className="text-right">
                   <p className="text-xs font-bold text-neutral-700">Date of Issue: {currentDate}</p>
-                  <p className="text-[10px] text-neutral-500">Document ID: {docMeta.id}</p>
-                  <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded mt-1">
-                    <ShieldCheck className="w-3 h-3" />
-                    Verified Patient Record
-                  </span>
+                  <p className="text-[10px] text-neutral-500">Self-reported by the patient</p>
                 </div>
               </div>
 
@@ -134,7 +138,7 @@ export function HealthReportModal({ isOpen, onClose }: HealthReportModalProps) {
               <div className="bg-neutral-50 border border-neutral-200 rounded-xl p-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px]">
                 <div>
                   <span className="text-neutral-500 block">Full Name / الاسم:</span>
-                  <span className="font-bold text-neutral-800">{data?.profile?.displayName || "Ahmed Hassan"}</span>
+                  <span className="font-bold text-neutral-800">{data.profile.displayName || "—"}</span>
                 </div>
                 <div>
                   <span className="text-neutral-500 block">Date of Birth / الميلاد:</span>
@@ -145,16 +149,16 @@ export function HealthReportModal({ isOpen, onClose }: HealthReportModalProps) {
                         : data.profile.dateOfBirth instanceof Date
                         ? data.profile.dateOfBirth.toLocaleDateString("en-GB")
                         : String(data.profile.dateOfBirth)
-                      : "1984-04-12"}
+                      : "—"}
                   </span>
                 </div>
                 <div>
                   <span className="text-neutral-500 block">Gender / النوع:</span>
-                  <span className="font-semibold text-neutral-800 capitalize">{data?.profile?.sex || "Male"}</span>
+                  <span className="font-semibold text-neutral-800 capitalize">{data.profile.sex || "—"}</span>
                 </div>
                 <div>
                   <span className="text-neutral-500 block">Blood Type / فصيلة الدم:</span>
-                  <span className="font-bold text-primary">{data?.profile?.bloodType || "O+"}</span>
+                  <span className="font-bold text-primary">{data.profile.bloodType || "—"}</span>
                 </div>
               </div>
 
@@ -163,16 +167,21 @@ export function HealthReportModal({ isOpen, onClose }: HealthReportModalProps) {
                 <h4 className="font-bold text-xs text-neutral-800 uppercase tracking-wider border-b border-neutral-200 pb-1 mb-2">
                   1. Clinical Diagnoses & Chronic Conditions (التشخيصات والأمراض المزمنة)
                 </h4>
-                {data?.diagnoses && data.diagnoses.length > 0 ? (
+                {data.diagnoses.length > 0 || customConditions.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
                     {data.diagnoses.map((d, i) => (
                       <span key={i} className="px-2.5 py-1 bg-neutral-100 border border-neutral-300 rounded-md font-semibold text-neutral-800">
                         {d.condition} <span className="text-neutral-500 font-normal">({d.status})</span>
                       </span>
                     ))}
+                    {customConditions.map((condition) => (
+                      <span key={condition} className="px-2.5 py-1 bg-neutral-100 border border-neutral-300 rounded-md font-semibold text-neutral-800">
+                        {condition}
+                      </span>
+                    ))}
                   </div>
                 ) : (
-                  <p className="text-neutral-500 italic">Type 2 Diabetes Mellitus (E11.9) · Essential Hypertension (I10)</p>
+                  <p className="text-neutral-500 italic">None recorded / لا يوجد</p>
                 )}
               </div>
 
@@ -192,7 +201,7 @@ export function HealthReportModal({ isOpen, onClose }: HealthReportModalProps) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-200">
-                      {data?.prescriptions && data.prescriptions.length > 0 ? (
+                      {data.prescriptions.length > 0 ? (
                         data.prescriptions.map((p, i) => (
                           <tr key={i} className="hover:bg-neutral-50">
                             <td className="p-2 font-bold text-neutral-800">{p.drugName}</td>
@@ -202,20 +211,9 @@ export function HealthReportModal({ isOpen, onClose }: HealthReportModalProps) {
                           </tr>
                         ))
                       ) : (
-                        <>
-                          <tr>
-                            <td className="p-2 font-bold">Glucophage 850mg</td>
-                            <td className="p-2 text-neutral-600">Metformin</td>
-                            <td className="p-2">1 tablet twice daily</td>
-                            <td className="p-2 font-semibold text-emerald-700">Active</td>
-                          </tr>
-                          <tr>
-                            <td className="p-2 font-bold">Concor 5mg</td>
-                            <td className="p-2 text-neutral-600">Bisoprolol</td>
-                            <td className="p-2">1 tablet once daily morning</td>
-                            <td className="p-2 font-semibold text-emerald-700">Active</td>
-                          </tr>
-                        </>
+                        <tr>
+                          <td colSpan={4} className="p-2 text-neutral-500 italic">None recorded / لا يوجد</td>
+                        </tr>
                       )}
                     </tbody>
                   </table>
@@ -238,7 +236,7 @@ export function HealthReportModal({ isOpen, onClose }: HealthReportModalProps) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-200">
-                      {data?.labs && data.labs.length > 0 ? (
+                      {data.labs.length > 0 ? (
                         data.labs.slice(0, 5).map((l, i) => (
                           <tr key={i} className="hover:bg-neutral-50">
                             <td className="p-2 font-semibold text-neutral-800">{l.testName}</td>
@@ -246,47 +244,26 @@ export function HealthReportModal({ isOpen, onClose }: HealthReportModalProps) {
                             <td className="p-2 text-neutral-500">{l.referenceRange} {l.unit}</td>
                             <td className="p-2">
                               <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                l.flag === "abnormal" ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"
+                                l.flag === "abnormal" ? "bg-amber-100 text-amber-800" : l.flag === "normal" ? "bg-emerald-100 text-emerald-800" : "bg-neutral-100 text-neutral-600"
                               }`}>
-                                {l.flag ? l.flag.toUpperCase() : "NORMAL"}
+                                {(l.flag || "unknown").toUpperCase()}
                               </span>
                             </td>
                           </tr>
                         ))
                       ) : (
-                        <>
-                          <tr>
-                            <td className="p-2 font-semibold">HbA1c (Glycated Hemoglobin)</td>
-                            <td className="p-2 font-bold text-amber-800">7.4 %</td>
-                            <td className="p-2 text-neutral-500">4.5 - 6.5 %</td>
-                            <td className="p-2"><span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">ABNORMAL</span></td>
-                          </tr>
-                          <tr>
-                            <td className="p-2 font-semibold">Serum Creatinine</td>
-                            <td className="p-2 font-bold text-neutral-900">0.9 mg/dL</td>
-                            <td className="p-2 text-neutral-500">0.6 - 1.2 mg/dL</td>
-                            <td className="p-2"><span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">NORMAL</span></td>
-                          </tr>
-                        </>
+                        <tr>
+                          <td colSpan={4} className="p-2 text-neutral-500 italic">None recorded / لا يوجد</td>
+                        </tr>
                       )}
                     </tbody>
                   </table>
                 </div>
               </div>
 
-              {/* Official Stamp & Legal Footer */}
-              <div className="pt-4 border-t border-neutral-300 flex justify-between items-end text-[10px] text-neutral-500">
-                <div className="space-y-1">
-                  <p>Certified Electronic Medical Summary — Issued under Egyptian Data Protection Law No. 151/2020.</p>
-                  <p>Source documents verified by optical recognition & deterministic class reconciliation.</p>
-                  <p className="font-mono text-neutral-400">Verification Hash: {docMeta.hash}</p>
-                </div>
-                <div className="text-center p-2 border-2 border-primary/30 rounded-xl bg-primary/5">
-                  <div className="w-12 h-12 bg-neutral-900 mx-auto rounded flex items-center justify-center text-white font-bold text-[8px] tracking-tighter">
-                    SEGEL QR
-                  </div>
-                  <span className="text-[9px] font-bold text-primary mt-1 block">Scan to Validate</span>
-                </div>
+              <div className="pt-4 border-t border-neutral-300 text-[10px] text-neutral-500 space-y-1">
+                <p>Demo summary from the patient&apos;s own Segel record. Not issued, checked or certified by any doctor, lab or authority.</p>
+                <p dir="rtl">ملخص تجريبي من سجل المريض نفسه، ولم يصدره أو يراجعه أو يعتمده أي طبيب أو معمل أو جهة رسمية.</p>
               </div>
             </>
           )}

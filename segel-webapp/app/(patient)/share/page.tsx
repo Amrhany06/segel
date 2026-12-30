@@ -5,10 +5,11 @@ import { auth, db } from "@/lib/firebase";
 import { onAuthStateChanged } from "firebase/auth";
 import { collection, addDoc, getDocs, doc, setDoc, updateDoc, getDoc, serverTimestamp, Timestamp } from "firebase/firestore";
 import { useLang } from "@/lib/i18n/LangProvider";
-import { Copy, Nfc, RotateCcw, Heart, Shield, Lock, CheckCircle } from "lucide-react";
+import { DemoNotice } from "@/components/record/DemoNotice";
+import { Copy, Nfc, RotateCcw, Heart, Shield, Lock } from "lucide-react";
 import { nanoid } from "nanoid";
 import { QRCodeSVG } from "qrcode.react";
-import { PRESET_HEALTH_CLAIMS, generateZKPHealthProof, VerifiableHealthProof } from "@/lib/crypto/zkpMock";
+import { DEMO_HEALTH_CLAIMS, createDemoHealthPass, type DemoClaimType, type DemoHealthPass } from "@/lib/crypto/demoHealthPass";
 
 const EXPIRY_OPTIONS = [
   { label: "24 hours", value: 24 },
@@ -27,17 +28,17 @@ export default function SharePage() {
   const [nfcWriting, setNfcWriting] = useState(false);
   const [nfcSuccess, setNfcSuccess] = useState(false);
   const [patientCardId, setPatientCardId] = useState<string>("");
-  const [selectedZkpClaim, setSelectedZkpClaim] = useState<typeof PRESET_HEALTH_CLAIMS[number]["type"]>("viral_clearance");
-  const [activeZkpProof, setActiveZkpProof] = useState<VerifiableHealthProof | null>(null);
-  const [generatingZkp, setGeneratingZkp] = useState(false);
+  const [selectedClaim, setSelectedClaim] = useState<DemoClaimType>("viral_clearance");
+  const [demoPass, setDemoPass] = useState<DemoHealthPass | null>(null);
+  const [creatingPass, setCreatingPass] = useState(false);
 
-  const handleGenerateZkp = async () => {
-    setGeneratingZkp(true);
+  const handleCreatePass = async () => {
+    setCreatingPass(true);
     try {
-      const proof = await generateZKPHealthProof(selectedZkpClaim, patientCardId || "anon_patient");
-      setActiveZkpProof(proof);
+      const pass = await createDemoHealthPass(selectedClaim);
+      setDemoPass(pass);
     } finally {
-      setGeneratingZkp(false);
+      setCreatingPass(false);
     }
   };
 
@@ -253,7 +254,7 @@ export default function SharePage() {
             <h2 className="text-sm font-bold text-foreground">Temporary Doctor Portal Link</h2>
           </div>
           <p className="text-xs text-muted-foreground">
-            Generate an expiring read-only link for a physician or hospital to view your detailed prescriptions and lab trends.
+            Create an expiring link for a doctor or hospital to view your prescriptions and lab trends. A Read &amp; Write link also lets them add visit notes.
           </p>
 
           {!generatedLink ? (
@@ -347,68 +348,64 @@ export default function SharePage() {
           )}
         </div>
 
-        {/* 3. Zero-Knowledge Health Proofs (ZKP Verification) */}
+        {/* 3. Health pass (concept demo, checks nothing) */}
         <div className="bg-card rounded-2xl p-4 border border-border space-y-3 shadow-sm" dir={isRTL ? "rtl" : "ltr"}>
           <div className="flex items-center gap-2">
             <Lock className="w-5 h-5 text-primary" />
             <div>
               <h2 className="text-sm font-bold text-foreground">
-                {isRTL ? "إثبات صحي مشفّر بدون كشف السجل (ZKP)" : "Zero-Knowledge Health Attestation (ZKP)"}
+                {isRTL ? "بطاقة إثبات صحي (فكرة تجريبية)" : "Health Pass (concept demo)"}
               </h2>
-              <span className="text-[10px] bg-primary/10 text-primary font-bold px-2 py-0.5 rounded-full">Zero-Knowledge Proof</span>
             </div>
           </div>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            {isRTL
-              ? "أصدر شهادة إثبات صحية مشفرة (خلو من الفيروسات، استقرار السكر، فصيلة الدم) لتقديمها لجهة العمل، النادي، أو السفر دون إفشاء أي تفاصيل عن أدويتك أو تاريخك الطبي."
-              : "Generate a cryptographically verifiable QR pass (viral clearance, chronic stability, blood group) for employers, schools, or travel without disclosing prescriptions or medical history."}
-          </p>
+          <DemoNotice
+            textEn="this shows how a patient could prove one health fact without sharing the full record. Nothing is checked against your record, so do not use the pass as proof."
+            textAr="توضح هذه الفكرة كيف يمكن للمريض إثبات معلومة صحية واحدة دون مشاركة سجله. لا يتم التحقق من أي شيء في سجلك، فلا تستخدم البطاقة كإثبات."
+          />
 
           <div className="space-y-2 pt-1">
             <label className="text-xs font-semibold text-foreground block">
-              {isRTL ? "اختر نوع الإثبات المطلوب:" : "Select Verifiable Health Claim:"}
+              {isRTL ? "اختر مثالاً:" : "Choose an example:"}
             </label>
             <div className="space-y-1.5">
-              {PRESET_HEALTH_CLAIMS.map((claim) => (
+              {DEMO_HEALTH_CLAIMS.map((claim) => (
                 <div
                   key={claim.type}
-                  onClick={() => setSelectedZkpClaim(claim.type)}
+                  onClick={() => setSelectedClaim(claim.type)}
                   className={`p-3 rounded-xl border text-xs cursor-pointer transition-all ${
-                    selectedZkpClaim === claim.type
+                    selectedClaim === claim.type
                       ? "border-primary bg-primary/5 font-semibold text-foreground shadow-2xs"
                       : "border-border hover:bg-muted/40 text-muted-foreground"
                   }`}
                 >
                   <p className="font-bold text-foreground">{isRTL ? claim.titleAr : claim.titleEn}</p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">{isRTL ? claim.statementAr : claim.titleEn}</p>
                 </div>
               ))}
             </div>
 
             <button
-              onClick={handleGenerateZkp}
-              disabled={generatingZkp}
+              onClick={handleCreatePass}
+              disabled={creatingPass}
               className="w-full mt-2 bg-foreground text-background py-3 rounded-xl font-bold text-xs disabled:opacity-50 hover:opacity-90 transition-opacity flex items-center justify-center gap-2"
             >
               <Lock className="w-4 h-4" />
               <span>
-                {generatingZkp 
-                  ? (isRTL ? "جاري التشفير والإصدار..." : "Signing & Generating...") 
-                  : (isRTL ? "إصدار وثيقة الإثبات المشفّرة (ZKP Pass)" : "Generate Verifiable ZKP Pass")}
+                {creatingPass 
+                  ? (isRTL ? "جاري الإنشاء..." : "Creating...") 
+                  : (isRTL ? "إنشاء بطاقة تجريبية" : "Create demo pass")}
               </span>
             </button>
           </div>
 
-          {activeZkpProof && (
-            <div className="mt-3 p-4 bg-emerald-500/10 border-2 border-dashed border-emerald-500/40 rounded-2xl text-center space-y-3 animate-in zoom-in-95 duration-200">
-              <div className="flex items-center justify-center gap-1.5 text-emerald-800 font-bold text-xs">
-                <CheckCircle className="w-4 h-4 text-emerald-600" />
-                <span>{isRTL ? "تم التحقق وتوليد الختم الرقمي المشفر" : "Verified & Signed Cryptographic Token"}</span>
+          {demoPass && (
+            <div className="mt-3 p-4 bg-amber-50 border-2 border-dashed border-amber-300 rounded-2xl text-center space-y-3 animate-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-center gap-1.5 text-amber-900 font-bold text-xs">
+                <span>{isRTL ? "بطاقة تجريبية، وليست إثباتاً" : "Demo pass, not proof"}</span>
               </div>
 
               <div className="bg-white p-3 rounded-xl inline-block shadow-xs">
                 <QRCodeSVG
-                  value={`${typeof window !== "undefined" ? window.location.origin : "https://segel-webapp.vercel.app"}/verify/${activeZkpProof.id}?hash=${activeZkpProof.verificationSignature}&type=${activeZkpProof.claimType}`}
+                  value={`${typeof window !== "undefined" ? window.location.origin : "https://segel-webapp.vercel.app"}/verify/${demoPass.id}?type=${demoPass.claimType}`}
                   size={140}
                   fgColor="#0d6e6e"
                   bgColor="transparent"
@@ -418,22 +415,18 @@ export default function SharePage() {
               <div className="text-right text-xs space-y-1 bg-card p-3 rounded-xl border border-border">
                 <div className="flex justify-between font-mono text-[10px] text-muted-foreground">
                   <span>{isRTL ? "رقم الوثيقة:" : "Document ID:"}</span>
-                  <span className="font-bold text-foreground">{activeZkpProof.id}</span>
+                  <span className="font-bold text-foreground">{demoPass.id}</span>
                 </div>
                 <div className="flex justify-between font-mono text-[10px] text-muted-foreground">
-                  <span>{isRTL ? "بصمة التشفير:" : "Commitment Hash:"}</span>
-                  <span className="font-bold text-primary truncate max-w-[150px]">{activeZkpProof.commitmentHash.slice(0, 16)}...</span>
-                </div>
-                <div className="flex justify-between text-[11px] pt-1 border-t border-border">
-                  <span className="text-muted-foreground">{isRTL ? "الصلاحية:" : "Validity:"}</span>
-                  <span className="font-semibold text-foreground">{isRTL ? `صالحة حتى ${activeZkpProof.expiresAt}` : `Valid until ${activeZkpProof.expiresAt}`}</span>
+                  <span>{isRTL ? "رمز المثال:" : "Example hash:"}</span>
+                  <span className="font-bold text-primary truncate max-w-[150px]">{demoPass.commitmentHash.slice(0, 16)}...</span>
                 </div>
               </div>
 
               <p className="text-[10px] text-muted-foreground">
                 {isRTL
-                  ? "يمكن لأي جهة مسح هذا الكود للتأكد من صحة الحالة دون إمكانية الوصول لسجلك الطبي الكامل."
-                  : "Third parties can scan this QR code to verify this medical status without gaining access to your longitudinal medical record."}
+                  ? "يفتح هذا الكود صفحة توضح أن البطاقة تجريبية."
+                  : "Scanning this code opens a page that says the pass is a demo."}
               </p>
             </div>
           )}
